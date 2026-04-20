@@ -1,0 +1,2475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Pro Striker: Career Mode</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&display=swap');
+
+        :root {
+            --primary: #00ff88;
+            --secondary: #00b8ff;
+            --dark: #0a0a0f;
+            --panel: rgba(20, 20, 30, 0.8);
+        }
+
+        body {
+            font-family: 'Rajdhani', sans-serif;
+            background-color: var(--dark);
+            color: white;
+            overflow: hidden;
+            user-select: none;
+            background-image: 
+                radial-gradient(circle at 15% 50%, rgba(0, 255, 136, 0.05), transparent 25%),
+                radial-gradient(circle at 85% 30%, rgba(0, 184, 255, 0.05), transparent 25%);
+        }
+
+        .fc-tile {
+            background: var(--panel);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255,255,255,0.05);
+            border-radius: 12px;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+            cursor: pointer;
+        }
+
+        .fc-tile::before {
+            content: '';
+            position: absolute;
+            top: 0; left: -100%; width: 50%; height: 100%;
+            background: linear-gradient(to right, transparent, rgba(255,255,255,0.1), transparent);
+            transform: skewX(-20deg);
+            transition: all 0.5s ease;
+        }
+
+        .fc-tile:hover {
+            transform: translateY(-5px) scale(1.02);
+            border-color: var(--primary);
+            box-shadow: 0 10px 30px -10px rgba(0, 255, 136, 0.3);
+        }
+
+        .fc-tile:hover::before {
+            left: 200%;
+        }
+
+        .screen {
+            display: none;
+            animation: fadeIn 0.4s ease-out forwards;
+        }
+
+        .screen.active {
+            display: flex;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: scale(0.98); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        .player-card {
+            background: linear-gradient(135deg, #1a1c29 0%, #0d0e15 100%);
+            border: 2px solid #ffd700;
+            border-radius: 15px;
+            box-shadow: 0 0 20px rgba(255, 215, 0, 0.15);
+            position: relative;
+        }
+        
+        .card-rating {
+            font-size: 3rem;
+            font-weight: 700;
+            background: linear-gradient(to bottom, #fff, #a0a0a0);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .stat-bar {
+            height: 6px;
+            background: #2a2a35;
+            border-radius: 3px;
+            overflow: hidden;
+        }
+        
+        .stat-fill {
+            height: 100%;
+            background: linear-gradient(90deg, var(--secondary), var(--primary));
+            transition: width 0.5s ease;
+        }
+
+        #match-engine-container {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.9);
+            z-index: 100;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #gameCanvas {
+            background: #27ae60;
+            border: 4px solid white;
+            border-radius: 10px;
+            box-shadow: 0 0 50px rgba(0,0,0,0.5);
+            cursor: crosshair;
+        }
+
+        .pitch-overlay {
+            position: absolute;
+            pointer-events: none;
+            width: 800px; height: 500px;
+        }
+
+        #toast {
+            position: fixed;
+            top: 20px;
+            right: -300px;
+            background: rgba(20,20,30,0.95);
+            border-left: 4px solid var(--primary);
+            padding: 15px 25px;
+            border-radius: 8px;
+            z-index: 1000;
+            transition: right 0.3s ease;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+        }
+
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #0a0a0f; }
+        ::-webkit-scrollbar-thumb { background: #333; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: var(--primary); }
+        
+        .top-nav button {
+            transition: all 0.2s;
+            border-bottom: 2px solid transparent;
+        }
+        .top-nav button.active {
+            color: var(--primary);
+            border-bottom-color: var(--primary);
+        }
+
+        /* Trophy animations */
+        @keyframes shine {
+            0% { filter: drop-shadow(0 0 5px rgba(255,215,0,0.5)); }
+            50% { filter: drop-shadow(0 0 20px rgba(255,215,0,0.9)); }
+            100% { filter: drop-shadow(0 0 5px rgba(255,215,0,0.5)); }
+        }
+        .trophy-shine { animation: shine 2s infinite; }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col text-white antialiased">
+
+    <!-- Toast Notification -->
+    <div id="toast" class="flex items-center gap-3">
+        <i class="fas fa-bell text-xl text-[#00ff88]"></i>
+        <div>
+            <h4 id="toast-title" class="font-bold text-sm">Notification</h4>
+            <p id="toast-msg" class="text-xs text-gray-400">Message content</p>
+        </div>
+    </div>
+
+    <!-- SCREEN: MAIN MENU -->
+    <div id="screen-start" class="screen active flex-col md:flex-row items-center justify-between h-full w-full bg-cover bg-center p-10 md:p-24 relative overflow-hidden" style="background-image: linear-gradient(to right, rgba(10,10,15,1) 0%, rgba(10,10,15,0.8) 50%, rgba(10,10,15,0.4) 100%), url('https://images.unsplash.com/photo-1518605368461-1e12c45e7099?ixlib=rb-4.0.3&auto=format&fit=crop&w=1920&q=80');">
+        
+        <div class="z-10 flex flex-col justify-center w-full md:w-1/2">
+            <h1 class="text-7xl md:text-8xl font-black mb-4 tracking-tighter text-transparent bg-clip-text bg-gradient-to-br from-[#00ff88] to-[#00b8ff] drop-shadow-lg">PRO<br>STRIKER</h1>
+            <p class="text-xl text-gray-400 mb-12 tracking-widest uppercase font-semibold" data-i18n="mainSub">Start Your Legendary Career</p>
+            
+            <div class="flex flex-col gap-5 w-full max-w-sm">
+                <button id="load-game-btn" onclick="loadGame()" class="fc-tile py-5 px-6 text-left font-bold text-xl hover:text-[#00ff88] group" style="display:none; border-color: #00ff88; background: rgba(0, 255, 136, 0.1);">
+                    <span data-i18n="loadGame">LOAD GAME</span> <i class="fas fa-save float-right mt-1 opacity-0 group-hover:opacity-100 transition-opacity text-[#00ff88]"></i>
+                </button>
+                <button onclick="showCharSelect()" class="fc-tile py-5 px-6 text-left font-bold text-xl hover:text-[#00ff88] group">
+                    <span data-i18n="startNew">NEW CAREER</span> <i class="fas fa-plus-circle float-right mt-1 opacity-0 group-hover:opacity-100 transition-opacity text-[#00ff88]"></i>
+                </button>
+                <button onclick="showSettingsModal()" class="fc-tile py-5 px-6 text-left font-bold text-xl hover:text-[#00b8ff] group">
+                    <span data-i18n="settings">SETTINGS</span> <i class="fas fa-cog float-right mt-1 opacity-0 group-hover:opacity-100 transition-opacity text-[#00b8ff]"></i>
+                </button>
+                <button onclick="showToast(getT('toastInfo'), getT('toastExit'))" class="fc-tile py-5 px-6 text-left font-bold text-xl hover:text-red-500 group">
+                    <span data-i18n="exit">EXIT</span> <i class="fas fa-door-open float-right mt-1 opacity-0 group-hover:opacity-100 transition-opacity text-red-500"></i>
+                </button>
+            </div>
+        </div>
+
+        <div class="hidden md:flex flex-col relative w-1/2 h-full items-center justify-center pointer-events-none z-0">
+            <div class="absolute w-96 h-96 bg-[#00ff88] rounded-full mix-blend-screen filter blur-[100px] opacity-20 animate-pulse"></div>
+            <i class="fas fa-futbol text-[15rem] text-white/5 transform -rotate-12 drop-shadow-2xl"></i>
+            
+            <div class="absolute top-1/4 right-1/4 bg-black/60 backdrop-blur-md border border-white/10 p-5 rounded-xl transform rotate-6 shadow-2xl">
+                <div class="flex items-center gap-3">
+                    <div class="w-12 h-12 rounded-full border-2 border-[#00ff88] flex items-center justify-center text-[#00ff88] font-bold text-xl">99</div>
+                    <div>
+                        <div class="text-white font-bold" data-i18n="potT">POTENTIAL</div>
+                        <div class="text-gray-400 text-xs uppercase" data-i18n="potS">Be a Legend</div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="absolute bottom-1/3 left-1/4 bg-black/60 backdrop-blur-md border border-[#00b8ff]/30 p-5 rounded-xl transform -rotate-6 shadow-2xl">
+                <div class="flex items-center gap-3">
+                    <i class="fas fa-trophy text-3xl text-yellow-400"></i>
+                    <div>
+                        <div class="text-white font-bold">Ballon d'Or</div>
+                        <div class="text-gray-400 text-xs uppercase" data-i18n="bdTarget">Reach your goal</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- SCREEN: CHARACTER SELECTION -->
+    <div id="screen-char-select" class="screen flex-col p-8 h-full overflow-y-auto w-full max-w-6xl mx-auto items-center justify-center hidden">
+        <div class="w-full flex justify-between items-center mb-10">
+            <div>
+                <h2 class="text-4xl font-bold text-white uppercase tracking-wider" data-i18n="charTitle">Choose Your Character</h2>
+                <p class="text-gray-400" data-i18n="charSub">Start with a real star or create your own legend.</p>
+            </div>
+            <button onclick="backToMenu()" class="text-gray-400 hover:text-white font-bold transition"><i class="fas fa-arrow-left mr-2"></i> <span data-i18n="btnBack">Go Back</span></button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 w-full mb-10">
+            <div onclick="initCareer('messi')" class="fc-tile player-card p-6 flex flex-col items-center hover:scale-105 transition transform cursor-pointer">
+                <div class="text-yellow-400 font-bold w-full text-right mb-2"><span data-i18n="age18">18 Yrs</span> | ST/RW</div>
+                <img src="https://ui-avatars.com/api/?name=LM&background=0a0a0f&color=fff&size=100&rounded=true" class="w-24 h-24 rounded-full mb-4 border-2 border-[#00ff88]">
+                <h3 class="text-2xl font-bold mb-1 text-center">L. Messi</h3>
+                <p class="text-sm text-red-400 mb-4 font-bold">Barcelona</p>
+                <div class="w-full flex justify-between text-sm text-gray-300"><span data-i18n="tblOvr">OVR</span><span class="font-bold text-white text-lg">75</span></div>
+            </div>
+            <div onclick="initCareer('ronaldo')" class="fc-tile player-card p-6 flex flex-col items-center hover:scale-105 transition transform cursor-pointer">
+                <div class="text-yellow-400 font-bold w-full text-right mb-2"><span data-i18n="age18">18 Yrs</span> | ST</div>
+                <img src="https://ui-avatars.com/api/?name=CR&background=0a0a0f&color=fff&size=100&rounded=true" class="w-24 h-24 rounded-full mb-4 border-2 border-[#00ff88]">
+                <h3 class="text-2xl font-bold mb-1 text-center">C. Ronaldo</h3>
+                <p class="text-sm text-red-600 mb-4 font-bold">Manchester Utd</p>
+                <div class="w-full flex justify-between text-sm text-gray-300"><span data-i18n="tblOvr">OVR</span><span class="font-bold text-white text-lg">74</span></div>
+            </div>
+            <div onclick="initCareer('mbappe')" class="fc-tile player-card p-6 flex flex-col items-center hover:scale-105 transition transform cursor-pointer">
+                <div class="text-yellow-400 font-bold w-full text-right mb-2"><span data-i18n="age18">18 Yrs</span> | ST/LW</div>
+                <img src="https://ui-avatars.com/api/?name=KM&background=0a0a0f&color=fff&size=100&rounded=true" class="w-24 h-24 rounded-full mb-4 border-2 border-[#00ff88]">
+                <h3 class="text-2xl font-bold mb-1 text-center">K. Mbappé</h3>
+                <p class="text-sm text-blue-400 mb-4 font-bold">AS Monaco</p>
+                <div class="w-full flex justify-between text-sm text-gray-300"><span data-i18n="tblOvr">OVR</span><span class="font-bold text-white text-lg">76</span></div>
+            </div>
+            <div onclick="showCustomPlayerModal()" class="fc-tile p-6 flex flex-col items-center justify-center border-2 border-dashed border-gray-600 hover:border-[#00ff88] transition group cursor-pointer bg-black/30">
+                <i class="fas fa-plus-circle text-5xl text-gray-500 group-hover:text-[#00ff88] mb-4 transition"></i>
+                <h3 class="text-xl font-bold text-center text-gray-400 group-hover:text-white transition" data-i18n="customTitle">Create Custom Player</h3>
+                <p class="text-xs text-center text-gray-500 mt-2" data-i18n="customSub">From zero to hero...</p>
+            </div>
+        </div>
+
+        <div id="custom-player-area" class="w-full max-w-md hidden animation-fadeIn">
+            <div class="fc-tile p-6 border border-[#00ff88]/50">
+                <h3 class="text-xl font-bold mb-4 border-b border-gray-700 pb-2"><i class="fas fa-user-edit mr-2 text-[#00ff88]"></i> <span data-i18n="customInfo">Player Info</span></h3>
+                <label class="block text-gray-400 text-sm mb-2" data-i18n="customNameLabel">Full Name</label>
+                <input type="text" id="customPlayerName" class="w-full bg-black/80 border border-gray-700 rounded p-3 text-white focus:border-[#00ff88] focus:outline-none transition mb-4" placeholder="Enter your legendary name...">
+                <button onclick="initCareer('custom')" class="w-full py-3 rounded font-bold bg-[#00ff88] text-black hover:bg-white transition flex justify-center items-center"><span data-i18n="customStart">Start Career</span> <i class="fas fa-play ml-2"></i></button>
+            </div>
+        </div>
+    </div>
+
+    <!-- TOP NAVIGATION -->
+    <nav id="main-nav" class="hidden w-full bg-[#14141e]/90 backdrop-blur border-b border-white/5 top-nav flex justify-center items-center gap-4 md:gap-8 py-4 z-50 overflow-x-auto px-4">
+        <button onclick="switchTab('hub')" id="tab-hub" class="active font-bold tracking-wide uppercase text-sm hover:text-white whitespace-nowrap"><i class="fas fa-home mr-1"></i> <span data-i18n="tabHub">Hub</span></button>
+        <button onclick="switchTab('calendar')" id="tab-calendar" class="text-gray-400 font-bold tracking-wide uppercase text-sm hover:text-white whitespace-nowrap"><i class="fas fa-calendar-alt mr-1"></i> <span data-i18n="tabCalendar">Calendar</span></button>
+        <button onclick="switchTab('leaderboard')" id="tab-leaderboard" class="text-gray-400 font-bold tracking-wide uppercase text-sm hover:text-white whitespace-nowrap"><i class="fas fa-trophy mr-1"></i> <span data-i18n="tabLeaderboard">Ranking</span></button>
+        <button onclick="switchTab('trophies')" id="tab-trophies" class="text-gray-400 font-bold tracking-wide uppercase text-sm hover:text-white whitespace-nowrap"><i class="fas fa-award mr-1"></i> <span data-i18n="tabTrophies">Cabinet</span></button>
+        <button onclick="switchTab('training')" id="tab-training" class="text-gray-400 font-bold tracking-wide uppercase text-sm hover:text-white whitespace-nowrap"><i class="fas fa-dumbbell mr-1"></i> <span data-i18n="tabTraining">Training</span></button>
+        <button onclick="switchTab('transfers')" id="tab-transfers" class="text-gray-400 font-bold tracking-wide uppercase text-sm hover:text-white whitespace-nowrap"><i class="fas fa-handshake mr-1"></i> <span data-i18n="tabTransfers">Transfers</span></button>
+        <button onclick="showDonatorsModal()" class="text-[#ff424d] font-bold tracking-wide uppercase text-sm hover:text-white whitespace-nowrap md:ml-4 transition"><i class="fab fa-patreon mr-1"></i> <span data-i18n="tabDonate">Support</span></button>
+    </nav>
+
+    <!-- MAIN CONTAINER -->
+    <div id="main-content" class="hidden flex-1 overflow-hidden relative">
+        
+        <!-- SCREEN: HUB -->
+        <div id="screen-hub" class="screen active flex-col p-8 h-full overflow-y-auto w-full max-w-7xl mx-auto">
+            <div class="flex justify-between items-end mb-8">
+                <div>
+                    <h2 class="text-4xl font-bold text-white mb-1"><span id="ui-playerName">Player</span></h2>
+                    <div class="flex items-center gap-3">
+                        <p class="text-xl text-[#00ff88] font-semibold"><i class="fas fa-shield-halved mr-2"></i><span id="ui-club">Club</span></p>
+                        <span class="px-2 py-0.5 bg-white/10 text-xs rounded text-gray-300 border border-white/20 uppercase tracking-widest font-bold" id="ui-league">League Name</span>
+                    </div>
+                </div>
+                <div class="text-right">
+                    <p class="text-gray-400 uppercase text-sm font-bold tracking-wider mb-1" data-i18n="lblBalance">Current Balance</p>
+                    <p class="text-3xl font-bold text-[#00b8ff]">€<span id="ui-money">0</span></p>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-6">
+                <div class="fc-tile player-card p-6 flex flex-col items-center justify-between row-span-2">
+                    <div class="w-full flex justify-between items-start">
+                        <div class="card-rating" id="ui-ovr">65</div>
+                        <div class="text-right">
+                            <div class="text-[#00ff88] font-bold text-sm mb-1" id="ui-age">18 Yrs</div>
+                            <div class="text-yellow-400 font-bold">ST</div>
+                            <img id="ui-flag" src="https://flagcdn.com/w40/tr.png" class="w-6 mt-1 shadow-sm rounded-sm ml-auto" alt="TR">
+                        </div>
+                    </div>
+                    <div class="my-4">
+                        <img id="ui-player-img" src="" class="w-24 h-24 rounded-full border-2 border-[#00ff88] drop-shadow-[0_0_15px_rgba(0,255,136,0.5)]">
+                    </div>
+                    <h3 class="text-xl font-bold uppercase mb-4 text-center border-b border-gray-600 pb-2 w-full" id="ui-cardName">Player</h3>
+                    <div class="grid grid-cols-2 gap-x-4 gap-y-2 w-full text-sm font-semibold">
+                        <div class="flex justify-between"><span data-i18n="lblPac">PAC</span> <span id="ui-card-pac">65</span></div>
+                        <div class="flex justify-between"><span data-i18n="lblSho">SHO</span> <span id="ui-card-sho">65</span></div>
+                        <div class="flex justify-between"><span data-i18n="lblPas">PAS</span> <span id="ui-card-pas">65</span></div>
+                        <div class="flex justify-between"><span data-i18n="lblDri">DRI</span> <span id="ui-card-dri">65</span></div>
+                    </div>
+                </div>
+
+                <div class="fc-tile p-6 col-span-1 md:col-span-2 lg:col-span-2 bg-gradient-to-br from-[#1a1c29] to-[#0a0a0f]">
+                    <div class="flex justify-between items-center mb-4">
+                        <h3 id="ui-match-title" class="text-lg font-bold text-gray-400 uppercase tracking-wider">Next Match</h3>
+                        <span class="bg-gray-800 text-xs px-2 py-1 rounded"><span data-i18n="lblWeek">Week</span> <span id="ui-week">1</span></span>
+                    </div>
+                    <div class="flex items-center justify-around py-4">
+                        <div class="text-center w-1/3">
+                            <i class="fas fa-shield text-4xl text-[#00ff88] mb-2"></i>
+                            <h4 class="font-bold truncate" id="ui-match-home">Home</h4>
+                        </div>
+                        <div class="text-center font-bold text-2xl text-gray-500 w-1/3">
+                            VS
+                        </div>
+                        <div class="text-center w-1/3">
+                            <i class="fas fa-shield text-4xl text-gray-400 mb-2"></i>
+                            <h4 class="font-bold truncate" id="ui-match-away">Away</h4>
+                        </div>
+                    </div>
+                    <button onclick="startMatchSimulation()" class="mt-4 w-full bg-[#00ff88] text-black font-bold py-3 rounded hover:bg-white transition flex items-center justify-center">
+                        <i class="fas fa-play mr-2"></i> <span data-i18n="lblPlayMatch">Play Match</span>
+                    </button>
+                </div>
+
+                <div class="fc-tile p-6 flex flex-col justify-between">
+                    <div>
+                        <h3 class="text-lg font-bold text-gray-400 uppercase tracking-wider mb-4" data-i18n="lblStatus">Status</h3>
+                        <div class="mb-4">
+                            <div class="flex justify-between text-sm mb-1">
+                                <span data-i18n="lblEnergy">Energy</span>
+                                <span id="ui-energy-text" class="font-bold text-[#00ff88]">100%</span>
+                            </div>
+                            <div class="stat-bar"><div id="ui-energy-bar" class="stat-fill" style="width: 100%;"></div></div>
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-sm mb-1">
+                                <span data-i18n="lblForm">Manager Trust (Form)</span>
+                                <span id="ui-form-text" class="font-bold text-[#00b8ff]">Good</span>
+                            </div>
+                            <div class="stat-bar"><div id="ui-form-bar" class="stat-fill" style="width: 80%; background: linear-gradient(90deg, #00b8ff, #0055ff);"></div></div>
+                        </div>
+                        <div class="mt-4 p-3 bg-black/40 rounded border border-gray-700 flex justify-between items-center">
+                            <span class="text-xs text-gray-400 uppercase font-bold" data-i18n="lblSquadStatus">Squad Role</span>
+                            <span id="ui-squad-role" class="font-black text-white text-sm bg-[#00ff88]/20 text-[#00ff88] px-2 py-1 rounded">STARTING XI</span>
+                        </div>
+                    </div>
+                    <div class="mt-4 text-center">
+                        <p class="text-xs text-gray-500" data-i18n="lblValue">Market Value</p>
+                        <p class="text-xl font-bold text-white">€<span id="ui-value">100.000</span></p>
+                    </div>
+                </div>
+
+                <div class="fc-tile p-6 col-span-1 md:col-span-3 lg:col-span-3">
+                    <h3 class="text-lg font-bold text-gray-400 uppercase tracking-wider mb-4" data-i18n="lblSeasonStats">Season Stats</h3>
+                    <div class="grid grid-cols-4 gap-4 text-center divide-x divide-gray-700">
+                        <div>
+                            <p class="text-3xl font-bold text-white" id="ui-stat-matches">0</p>
+                            <p class="text-xs text-gray-500 uppercase mt-1" data-i18n="lblPlayed">Played</p>
+                        </div>
+                        <div>
+                            <p class="text-3xl font-bold text-[#00ff88]" id="ui-stat-goals">0</p>
+                            <p class="text-xs text-gray-500 uppercase mt-1" data-i18n="lblGoals">Goals</p>
+                        </div>
+                        <div>
+                            <p class="text-3xl font-bold text-[#00b8ff]" id="ui-stat-assists">0</p>
+                            <p class="text-xs text-gray-500 uppercase mt-1" data-i18n="lblAssists">Assists</p>
+                        </div>
+                        <div>
+                            <p class="text-3xl font-bold text-yellow-400" id="ui-stat-rating">0.0</p>
+                            <p class="text-xs text-gray-500 uppercase mt-1" data-i18n="lblAvgRating">Avg Rating</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- SCREEN: TROPHIES (RAFIM) -->
+        <div id="screen-trophies" class="screen flex-col p-8 h-full overflow-y-auto w-full max-w-6xl mx-auto">
+            <h2 class="text-3xl font-bold mb-2" data-i18n="trophyTitle">Trophy Cabinet</h2>
+            <p class="text-gray-400 mb-8" data-i18n="trophySub">All the achievements of your career.</p>
+            
+            <div id="trophies-container" class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-6">
+                <!-- JS Fills this -->
+                <div class="col-span-full text-center py-12 bg-black/30 rounded-xl border border-gray-800" id="no-trophies">
+                    <i class="fas fa-box-open text-4xl text-gray-600 mb-3"></i>
+                    <p class="text-gray-500 font-bold" data-i18n="trophyEmpty">You haven't won any trophies yet.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- SCREEN: TRAINING -->
+        <div id="screen-training" class="screen flex-col p-8 h-full overflow-y-auto w-full max-w-5xl mx-auto">
+            <h2 class="text-3xl font-bold mb-2" data-i18n="trainTitle">Training Center</h2>
+            <p class="text-gray-400 mb-8" data-i18n="trainSub">Use energy to improve your stats and increase your overall rating.</p>
+
+            <div class="bg-black/40 border border-gray-800 rounded-xl p-6 mb-8 flex justify-between items-center">
+                <div>
+                    <span class="text-gray-400 text-sm uppercase" data-i18n="trainRemEnergy">Remaining Energy</span>
+                    <h3 class="text-3xl font-bold text-[#00ff88]" id="train-energy">100%</h3>
+                </div>
+                <button onclick="restPlayer()" class="bg-gray-800 hover:bg-gray-700 text-white px-6 py-3 rounded-lg font-bold transition flex items-center">
+                    <i class="fas fa-bed mr-2"></i> <span data-i18n="trainRest">Rest (+50 Energy, -€2,000)</span>
+                </button>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6" id="training-modules">
+                <!-- Filled via JS -->
+            </div>
+        </div>
+
+        <!-- SCREEN: TRANSFERS -->
+        <div id="screen-transfers" class="screen flex-col p-8 h-full overflow-y-auto w-full max-w-5xl mx-auto">
+            <h2 class="text-3xl font-bold mb-2" data-i18n="transTitle">Transfer Market</h2>
+            <p class="text-gray-400 mb-8" data-i18n="transSub">Evaluate incoming offers based on your performance.</p>
+            <div id="transfer-offers-container" class="space-y-4">
+                <!-- Filled via JS -->
+            </div>
+        </div>
+
+        <!-- SCREEN: CALENDAR -->
+        <div id="screen-calendar" class="screen flex-col p-8 h-full overflow-y-auto w-full max-w-5xl mx-auto">
+            <h2 class="text-3xl font-bold mb-2" data-i18n="calTitle">Season Calendar</h2>
+            <p class="text-gray-400 mb-8" data-i18n="calSub">Upcoming critical matches, tournaments, and ceremonies.</p>
+            <div id="calendar-container" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <!-- Filled via JS -->
+            </div>
+        </div>
+
+        <!-- SCREEN: LEADERBOARD -->
+        <div id="screen-leaderboard" class="screen flex-col p-8 h-full overflow-y-auto w-full max-w-5xl mx-auto">
+            <h2 class="text-3xl font-bold mb-2" data-i18n="leadTitle">World Ranking</h2>
+            <p class="text-gray-400 mb-8" data-i18n="leadSub">Best players in the world based on goals, assists, and overall rating.</p>
+            <div class="bg-black/50 rounded-xl border border-gray-800 overflow-hidden">
+                <table class="w-full text-left border-collapse min-w-max">
+                    <thead>
+                        <tr class="bg-gray-900 border-b border-gray-700 text-gray-400 text-sm uppercase">
+                            <th class="p-4" data-i18n="tblRank">Rank</th>
+                            <th class="p-4" data-i18n="tblPlayer">Player</th>
+                            <th class="p-4 text-center" data-i18n="tblOvr">OVR</th>
+                            <th class="p-4 text-center text-[#00ff88]" data-i18n="tblGoals">Goals</th>
+                            <th class="p-4 text-center text-[#00b8ff]" data-i18n="tblAssists">Assists</th>
+                            <th class="p-4 text-center text-yellow-400" data-i18n="tblPts">Points</th>
+                        </tr>
+                    </thead>
+                    <tbody id="leaderboard-container" class="text-white">
+                        <!-- Filled via JS -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- BALLON D'OR OVERLAY -->
+    <div id="ballondor-overlay" class="fixed inset-0 bg-[#0a0a0f]/95 backdrop-blur z-50 hidden flex-col items-center justify-center p-4 md:p-8 overflow-y-auto">
+        <i class="fas fa-trophy text-8xl text-yellow-400 drop-shadow-[0_0_50px_rgba(255,215,0,0.6)] mb-6 animate-bounce"></i>
+        <h2 class="text-4xl md:text-5xl font-black text-white mb-2 uppercase tracking-widest text-center drop-shadow-md text-transparent bg-clip-text bg-gradient-to-br from-yellow-300 to-yellow-600">Ballon d'Or</h2>
+        <p class="text-xl text-gray-300 mb-8 text-center uppercase tracking-widest" data-i18n="bdSub">Player of the Year Award</p>
+        
+        <div class="fc-tile p-10 flex flex-col items-center text-center w-full max-w-lg border border-yellow-500/50 shadow-[0_0_50px_rgba(255,215,0,0.2)]">
+            <h3 class="text-2xl text-gray-400 mb-4" data-i18n="bdWinner">And the Winner is...</h3>
+            <h1 id="ballondor-winner" class="text-5xl font-black text-white mb-6 drop-shadow">NAME</h1>
+            <p id="ballondor-stats" class="text-lg text-yellow-400 font-bold mb-2 tracking-widest">0 Goals | 0 Assists</p>
+            <p id="ballondor-msg" class="text-gray-400 mt-4">Congratulations!</p>
+        </div>
+        
+        <button onclick="closeBallonDor()" class="mt-10 bg-gradient-to-r from-yellow-400 to-yellow-600 text-black font-bold text-xl py-4 px-12 rounded-full hover:scale-105 transition transform shadow-[0_0_30px_rgba(255,215,0,0.4)]">
+            <span data-i18n="bdContinue">Continue</span> <i class="fas fa-arrow-right ml-2"></i>
+        </button>
+    </div>
+
+    <!-- TROPHY OVERLAY -->
+    <div id="trophy-overlay" class="fixed inset-0 bg-[#0a0a0f]/95 backdrop-blur z-50 hidden flex-col items-center justify-center p-4 md:p-8 overflow-y-auto">
+        <i id="trophy-win-icon" class="fas fa-trophy text-8xl mb-6 animate-bounce"></i>
+        <h2 id="trophy-win-title" class="text-4xl md:text-5xl font-black text-white mb-4 text-center drop-shadow-md">CHAMPIONS!</h2>
+        <p class="text-xl text-gray-300 mb-8 text-center" data-i18n="trAwardMsg">You won a new trophy!</p>
+        
+        <button onclick="closeTrophyOverlay()" class="bg-gradient-to-r from-[#00ff88] to-[#00b8ff] text-black font-bold text-xl py-4 px-12 rounded-full hover:scale-105 transition transform">
+            <span data-i18n="bdContinue">Continue</span> <i class="fas fa-arrow-right ml-2"></i>
+        </button>
+    </div>
+
+    <!-- DONATORS OVERLAY -->
+    <div id="donators-overlay" class="fixed inset-0 bg-[#0a0a0f]/95 backdrop-blur z-50 hidden flex-col items-center justify-center p-4 md:p-8 overflow-y-auto">
+        <div class="fc-tile p-8 w-full max-w-lg border border-[#ff424d]/50 shadow-[0_0_30px_rgba(255,66,77,0.2)]">
+            <div class="flex justify-between items-center mb-6 border-b border-gray-700 pb-4">
+                <h2 class="text-3xl font-bold text-white uppercase tracking-wider"><i class="fas fa-heart mr-2 text-[#ff424d]"></i> <span data-i18n="donatorsTitle">Supporters</span></h2>
+                <button onclick="closeDonatorsModal()" class="text-gray-400 hover:text-red-500 transition text-2xl"><i class="fas fa-times"></i></button>
+            </div>
+            
+            <p class="text-gray-400 text-sm mb-4" data-i18n="donatorsSub">Thanks to everyone who supports the development of the game!</p>
+            
+            <!-- Supporters List -->
+            <div class="bg-black/50 border border-gray-700 rounded-lg p-4 max-h-64 overflow-y-auto mb-6" id="donators-list-container">
+                <!-- JS fills this based on PATREON_SUPPORTERS array -->
+            </div>
+
+            <!-- LINK: Change window.open URL below to your actual Patreon Link -->
+            <button onclick="window.open('https://patreon.com', '_blank')" class="w-full py-4 rounded font-bold text-lg bg-gradient-to-r from-[#ff424d] to-[#ff7a81] text-white hover:scale-105 transition transform shadow-[0_0_20px_rgba(255,66,77,0.4)] flex justify-center items-center">
+                <span data-i18n="btnDonate">Donate Now</span> <i class="fab fa-patreon ml-2"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- TRAINING ANIMATION OVERLAY -->
+    <div id="training-overlay" class="fixed inset-0 bg-[#0a0a0f]/95 backdrop-blur z-50 hidden flex-col items-center justify-center p-8">
+        <i id="training-icon" class="fas fa-dumbbell text-7xl text-[#00ff88] mb-6 drop-shadow-[0_0_20px_rgba(0,255,136,0.5)]"></i>
+        <h2 id="training-title" class="text-4xl md:text-5xl font-black text-white mb-2 tracking-widest text-center uppercase" data-i18n="trainOverlayTitle">Training</h2>
+        <div class="w-64 md:w-96 h-4 bg-gray-800 rounded-full mt-8 overflow-hidden border border-gray-600 shadow-inner">
+            <div id="training-progress" class="h-full bg-gradient-to-r from-[#00b8ff] to-[#00ff88] w-0 transition-all duration-[1500ms] ease-out"></div>
+        </div>
+        <p id="training-result" class="text-3xl font-black text-yellow-400 mt-8 opacity-0 transform scale-50 transition-all duration-500 drop-shadow-lg text-center"></p>
+    </div>
+
+    <!-- MATCH SIMULATION OVERLAY -->
+    <div id="match-simulation-overlay" class="fixed inset-0 bg-[#0a0a0f] z-40 hidden flex-col">
+        <div class="bg-[#14141e] border-b border-gray-800 p-4 flex justify-between items-center shadow-lg">
+            <div class="flex items-center w-1/3 justify-end gap-4">
+                <span id="sim-home-name" class="font-bold text-xl uppercase">Home</span>
+                <i class="fas fa-shield text-3xl text-gray-500"></i>
+            </div>
+            <div class="w-1/3 text-center">
+                <div class="text-5xl font-black font-mono tracking-widest text-[#00ff88]">
+                    <span id="sim-score-home">0</span>-<span id="sim-score-away">0</span>
+                </div>
+                <div id="sim-time" class="text-gray-400 font-bold text-lg mt-1">00:00</div>
+            </div>
+            <div class="flex items-center w-1/3 justify-start gap-4">
+                <i class="fas fa-shield text-3xl text-gray-500"></i>
+                <span id="sim-away-name" class="font-bold text-xl uppercase">Away</span>
+            </div>
+        </div>
+        
+        <div class="flex-1 p-8 overflow-hidden flex flex-col justify-end pb-12 relative">
+            <div class="absolute inset-0 bg-center bg-no-repeat opacity-5 pointer-events-none" style="background-image: url('data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 100 100\'><circle cx=\'50\' cy=\'50\' r=\'40\' stroke=\'white\' stroke-width=\'2\' fill=\'none\'/></svg>'); background-size: cover;"></div>
+            <div id="commentary-box" class="space-y-3 max-h-full overflow-y-auto flex flex-col justify-end">
+                <!-- JS fills this -->
+            </div>
+        </div>
+    </div>
+
+    <!-- POST MATCH OVERLAY -->
+    <div id="post-match-overlay" class="fixed inset-0 bg-[#0a0a0f]/95 backdrop-blur z-50 hidden flex-col items-center justify-center p-4 md:p-8 overflow-y-auto">
+        <h2 class="text-4xl md:text-5xl font-black text-white mb-2 uppercase tracking-widest text-center drop-shadow-md" data-i18n="pmTitle">Match Result</h2>
+        <p id="pm-result-text" class="text-xl text-[#00ff88] font-bold mb-8 text-center drop-shadow">Great victory!</p>
+        
+        <div class="fc-tile p-6 md:p-10 w-full max-w-3xl flex flex-col md:flex-row gap-8 items-center border-[#00ff88]/30 border-2 bg-[#14141e]/80">
+            <div class="flex-1 w-full text-center border-b md:border-b-0 md:border-r border-gray-700 pb-6 md:pb-0 md:pr-6">
+                <p class="text-gray-400 text-sm uppercase tracking-widest mb-4" data-i18n="pmScoreboard">Scoreboard</p>
+                <div class="flex items-center justify-center gap-4">
+                    <div class="text-right flex-1"><h3 id="pm-home" class="font-bold text-xl md:text-2xl">Home</h3></div>
+                    <div class="text-4xl md:text-5xl font-black text-[#00b8ff] px-4 drop-shadow-lg"><span id="pm-score">0 - 0</span></div>
+                    <div class="text-left flex-1"><h3 id="pm-away" class="font-bold text-xl md:text-2xl">Away</h3></div>
+                </div>
+            </div>
+            
+            <div class="flex-1 w-full">
+                <p class="text-gray-400 text-sm uppercase tracking-widest mb-4 text-center" data-i18n="pmPerformance">Your Performance</p>
+                <div class="flex justify-center items-end gap-6 mb-6">
+                    <div class="text-center">
+                        <p class="text-4xl font-bold text-white" id="pm-goals">0</p>
+                        <p class="text-xs text-gray-500 uppercase mt-1" data-i18n="pmGoals">Goals</p>
+                    </div>
+                    <div class="text-center">
+                        <p class="text-4xl font-bold text-white" id="pm-assists">0</p>
+                        <p class="text-xs text-gray-500 uppercase mt-1" data-i18n="pmAssists">Assists</p>
+                    </div>
+                    <div class="text-center">
+                        <p class="text-5xl font-black text-yellow-400 drop-shadow" id="pm-rating">6.0</p>
+                        <p class="text-xs text-gray-500 uppercase mt-1" data-i18n="pmRating">Rating</p>
+                    </div>
+                </div>
+                
+                <div class="bg-black/50 rounded-lg p-4 text-sm font-semibold flex justify-between items-center border border-gray-800">
+                    <span class="text-gray-400" data-i18n="pmIncome">Match & Salary Income:</span>
+                    <span class="text-[#00ff88] text-xl font-bold">+€<span id="pm-money">0</span></span>
+                </div>
+            </div>
+        </div>
+        
+        <button onclick="closePostMatch()" class="mt-10 bg-gradient-to-r from-[#00ff88] to-[#00b8ff] text-black font-bold text-xl py-4 px-12 rounded-full hover:scale-105 transition transform shadow-[0_0_30px_rgba(0,255,136,0.3)]">
+            <span data-i18n="pmBack">Back to Menu</span> <i class="fas fa-arrow-right ml-2"></i>
+        </button>
+    </div>
+
+    <!-- SETTINGS OVERLAY -->
+    <div id="settings-overlay" class="fixed inset-0 bg-[#0a0a0f]/95 backdrop-blur z-50 hidden flex-col items-center justify-center p-4 md:p-8 overflow-y-auto">
+        <div class="fc-tile p-8 w-full max-w-lg border border-[#00b8ff]/50 shadow-[0_0_30px_rgba(0,184,255,0.2)]">
+            <div class="flex justify-between items-center mb-8 border-b border-gray-700 pb-4">
+                <h2 class="text-3xl font-bold text-white uppercase tracking-wider"><i class="fas fa-cog mr-2 text-[#00b8ff]"></i> <span data-i18n="settingsTitle">Settings</span></h2>
+                <button onclick="closeSettingsModal()" class="text-gray-400 hover:text-red-500 transition text-2xl"><i class="fas fa-times"></i></button>
+            </div>
+            
+            <div class="space-y-6">
+                <div>
+                    <label data-i18n="setLang" class="block text-gray-400 text-sm font-bold mb-2 uppercase tracking-widest">Language / Dil</label>
+                    <select id="setting-lang" class="w-full bg-black/80 border border-gray-600 rounded p-3 text-white focus:border-[#00b8ff] focus:outline-none transition">
+                        <option value="en">English</option>
+                        <option value="tr">Türkçe</option>
+                    </select>
+                </div>
+                
+                <div>
+                    <label data-i18n="setRes" class="block text-gray-400 text-sm font-bold mb-2 uppercase tracking-widest">Resolution (Game Screen)</label>
+                    <select id="setting-res" class="w-full bg-black/80 border border-gray-600 rounded p-3 text-white focus:border-[#00b8ff] focus:outline-none transition">
+                        <option value="800x500">800x500 (Original / Fast)</option>
+                        <option value="1024x640">1024x640 (Medium)</option>
+                        <option value="1280x800">1280x800 (Widescreen)</option>
+                    </select>
+                </div>
+                
+                <div>
+                    <label data-i18n="setGfx" class="block text-gray-400 text-sm font-bold mb-2 uppercase tracking-widest">Graphics Quality</label>
+                    <select id="setting-gfx" class="w-full bg-black/80 border border-gray-600 rounded p-3 text-white focus:border-[#00b8ff] focus:outline-none transition">
+                        <option value="low">Low (No Stadium)</option>
+                        <option value="medium">Medium (With Fans)</option>
+                        <option value="high">High (Camera Flashes)</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="mt-8 pt-6 border-t border-gray-700 space-y-3">
+                <button onclick="manualSave()" class="w-full py-3 rounded font-bold text-md bg-gray-800 text-white hover:bg-gray-700 transition flex justify-center items-center">
+                    <span data-i18n="saveManual">Save Career to Cloud</span> <i class="fas fa-cloud-upload-alt ml-2"></i>
+                </button>
+                <button onclick="saveSettings()" class="w-full py-4 rounded font-bold text-lg bg-gradient-to-r from-[#00b8ff] to-[#00ff88] text-black hover:scale-105 transition transform shadow-[0_0_20px_rgba(0,184,255,0.4)] flex justify-center items-center">
+                    <span data-i18n="save">Save & Apply</span> <i class="fas fa-check ml-2"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ACTION CANVAS (Where the user actually plays) -->
+    <div id="match-engine-container">
+        <div class="absolute top-4 left-0 w-full text-center pointer-events-none z-10">
+            <h2 class="text-4xl font-black text-white drop-shadow-lg animate-pulse text-red-500 uppercase tracking-widest" id="action-title">CRITICAL POSITION!</h2>
+            <p class="text-xl font-bold text-white mt-2 drop-shadow" id="action-subtitle">Control the Character and Score!</p>
+        </div>
+        
+        <div id="action-controls-helper" class="absolute bottom-4 left-4 bg-black/60 p-4 rounded-xl text-sm border border-gray-700 pointer-events-none z-10">
+            <!-- JS Fills this -->
+        </div>
+
+        <div class="relative rounded-xl overflow-hidden shadow-[0_0_50px_rgba(0,0,0,0.8)] border-4 border-gray-800 flex items-center justify-center">
+            <canvas id="gameCanvas" width="800" height="500" style="width: 800px; height: 500px; transition: all 0.3s ease;"></canvas>
+        </div>
+        
+        <button onclick="endActionPhase(false, getT('actOut'), 'none')" class="absolute top-4 right-4 bg-red-600 hover:bg-red-500 text-white px-4 py-2 rounded font-bold z-50">
+            <span data-i18n="btnSkip">Skip Position</span>
+        </button>
+    </div>
+
+    <!-- BULUT KAYIT (CLOUD SAVE) MODÜLÜ -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInWithCustomToken, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        let db, auth, currentUser;
+
+        window.initCloudStorage = async function() {
+            if (typeof __firebase_config === 'undefined') return null;
+            try {
+                const firebaseConfig = JSON.parse(__firebase_config);
+                const app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+                window.cloudAppId = appId;
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                return new Promise(resolve => {
+                    onAuthStateChanged(auth, user => {
+                        currentUser = user;
+                        resolve(user);
+                    });
+                });
+            } catch(e) {
+                console.error("Firebase init failed:", e);
+                return null;
+            }
+        };
+
+        window.saveToCloud = async function(dataObj) {
+            if (!currentUser || !db) return false;
+            try {
+                const saveRef = doc(db, 'artifacts', window.cloudAppId, 'users', currentUser.uid, 'saves', 'career');
+                await setDoc(saveRef, { data: JSON.stringify(dataObj), timestamp: new Date().toISOString() });
+                return true;
+            } catch(e) {
+                console.error("Save failed:", e);
+                return false;
+            }
+        };
+
+        window.loadFromCloud = async function() {
+            if (!currentUser || !db) return null;
+            try {
+                const saveRef = doc(db, 'artifacts', window.cloudAppId, 'users', currentUser.uid, 'saves', 'career');
+                const docSnap = await getDoc(saveRef);
+                if (docSnap.exists()) {
+                    return JSON.parse(docSnap.data().data);
+                }
+                return null;
+            } catch(e) {
+                console.error("Load failed:", e);
+                return null;
+            }
+        };
+    </script>
+
+    <script>
+        // ==========================================
+        // BURAYA BAĞIŞ YAPANLARIN İSİMLERİNİ YAZABİLİRSİN
+        // ==========================================
+        const PATREON_SUPPORTERS = [
+            "Destekçi Adı 1", 
+            "Destekçi Adı 2", 
+            "Destekçi Adı 3" 
+        ];
+
+        // --- SETTINGS AND I18N ---
+        let appSettings = {
+            language: 'en', // DEFAULT IS ENGLISH
+            resolution: '800x500',
+            graphics: 'high'
+        };
+
+        const I18N = {
+            tr: {
+                startNew: "YENİ KARİYER", loadGame: "KAYDI YÜKLE", settings: "AYARLAR", exit: "ÇIKIŞ",
+                mainSub: "Efsanevi Kariyerine Başla", potT: "POTANSİYEL", potS: "Efsane Ol", bdTarget: "Hedefine Ulaş",
+                charTitle: "Karakterini Seç", charSub: "Gerçek bir yıldızla başla veya kendi efsaneni yarat.", btnBack: "Geri Dön", age18: "18 Yaş",
+                customTitle: "Kendi Oyuncunu Yarat", customSub: "Sıfırdan zirveye...", customInfo: "Oyuncu Bilgileri", customNameLabel: "İsim Soyisim", customStart: "Kariyeri Başlat", customPlaceholder: "Efsanevi ismini gir...",
+                tabHub: "Merkez", tabCalendar: "Takvim", tabLeaderboard: "Sıralama", tabTrophies: "Rafım", tabTraining: "Antrenman", tabTransfers: "Transferler", tabDonate: "Destek Ol",
+                lblBalance: "Mevcut Bakiye", lblPac: "HIZ", lblSho: "ŞUT", lblPas: "PAS", lblDri: "DRB",
+                lblWeek: "Hafta", lblPlayMatch: "Maça Çık", lblStatus: "Durum", lblEnergy: "Enerji", lblForm: "T.D. Güveni (Form)", lblSquadStatus: "Kadro Durumu", lblValue: "Piyasa Değeri",
+                lblSeasonStats: "Sezon İstatistikleri", lblPlayed: "Oynanan", lblGoals: "Gol", lblAssists: "Asist", lblAvgRating: "Ort. Puan",
+                trainTitle: "Antrenman Merkezi", trainSub: "Enerjini kullanarak yeteneklerini geliştir ve reytingini yükselt.", trainRemEnergy: "Kalan Enerji", trainRest: "Dinlen (+50 Enerji, -€2.000)",
+                transTitle: "Transfer Pazarı", transSub: "Performansına göre gelen teklifleri değerlendir.", transNoOffer: "Şu an hiç transfer teklifi yok.", transNoOfferSub: "Gol atıp asist yaparak dikkatleri üzerine çek!",
+                calTitle: "Sezon Takvimi", calSub: "Önündeki kritik maçlar, turnuvalar ve ödül törenleri.",
+                leadTitle: "Dünya Sıralaması", leadSub: "Gol, asist ve genel reytinge göre dünyanın en iyi futbolcuları.",
+                trophyTitle: "Kupa Rafım", trophySub: "Kariyerin boyunca kazandığın tüm başarılar.", trophyEmpty: "Henüz kupa kazanmadın. Efsane olmak için mücadele et!",
+                tblRank: "Sıra", tblPlayer: "Oyuncu", tblOvr: "GEN", tblGoals: "Gol", tblAssists: "Asist", tblPts: "Puan",
+                bdSub: "Yılın En İyi Futbolcusu Ödülü", bdWinner: "Ve Kazanan...", bdContinue: "Devam Et", trainOverlayTitle: "Antrenman",
+                pmTitle: "Maç Sonucu", pmScoreboard: "Skor Tabelası", pmPerformance: "Performansın", pmGoals: "Gol", pmAssists: "Asist", pmRating: "Reyting", pmIncome: "Maç ve Maaş Geliri:", pmBack: "Menüye Dön",
+                settingsTitle: "Ayarlar", setLang: "Dil / Language", setRes: "Çözünürlük (Oyun Ekranı)", setGfx: "Grafik Kalitesi", save: "Kaydet ve Uygula",
+                btnSkip: "Pozisyonu Geç", saveManual: "Kariyeri Buluta Kaydet",
+                donatorsTitle: "Destekçiler", donatorsSub: "Oyunun geliştirilmesine destek olan herkese sonsuz teşekkürler!", btnDonate: "Bağışta Bulun",
+                // Tiers
+                league1: "Süper Elit Lig", league2: "Premier Lig", league3: "Profesyonel Lig", league4: "Amatör Lig",
+                // JS Variables Translated
+                toastInfo: "Bilgi", toastExit: "Futbol senin hayatın, çıkış yapamazsın!", toastError: "Hata", toastName: "Lütfen bir isim girin!", toastCareer: "Kariyer Başladı", toastWelcome: "Yeni takımına hoş geldin!", toastRest: "Dinlendin", toastRestMsg: "Enerjin yenilendi (-€2.000).", toastNoMoney: "Yeterli paran yok!", toastTired: "Çok Yorgunsun", toastTiredMsg: "Maça çıkmak için en az %20 enerjiye ihtiyacın var.", toastOffer: "Transfer Teklifi!", toastOfferMsg: "Menajerin detaylı sözleşme teklifleri getirdi.", toastTransOK: "Transfer Gerçekleşti!", toastTransOKMsg: "takımıyla sözleşme imzaladın.", toastBday: "Yeni Sezon!", toastBdayMsg: "Mutlu yıllar! Artık {age} yaşındasın.", toastSalary: "Maaş Yatırıldı", toastSalaryMsg: "Maaşın ve primlerin hesabına eklendi.", toastSave: "Oyun Kaydedildi", toastSaveMsg: "Kariyer başarıyla buluta kaydedildi.", toastLoad: "Kayıt Yüklendi", toastLoadMsg: "Efsaneye kaldığın yerden devam et!",
+                role11: "İlk 11 Garantisi", roleRot: "Rotasyon", roleSub: "Yedek Oyuncu", roleCap: "Kaptan", roleYedek: "Yedek", proj1: "Şampiyonluk Hedefi", proj2: "Avrupa Kupaları", proj3: "Ligde Kalma Savaşı", proj4: "Yeniden Yapılanma",
+                matchL: "Lig Maçı", matchU: "Şampiyonlar Ligi Müsabakası", matchW: "Dünya Kupası Müsabakası", matchB: "Ballon d'Or Ödül Töreni", matchUFinal: "Şampiyonlar Ligi Finali", matchWFinal: "Dünya Kupası Finali",
+                calL: "Bu Hafta Oynanacak", calN: "Yaklaşıyor", lblNextMatch: "Sıradaki Maç",
+                comStart: "Hakem düdüğü çaldı ve maç başladı!", comSubNo: "Hoca bugün {name}'e süre vermeyecek gibi görünüyor. Yedek kulübesinde.", comSubYes: "{name} maça yedek kulübesinde başlıyor. İlerleyen dakikalarda şans bekleyecek.", comCap: "Kaptan pazubandıyla takımının başında!", comSt: "İlk 11'de sahada!", comIn: "🔄 {min}'. Oyuncu değişikliği: {name} oyuna giriyor! Teknik direktör ondan bir kıvılcım bekliyor.", comGoalTeam: "{min}'. Gol! {team} ağları sarsıyor!", comGoalOth: "{min}'. Gol! {team} öne geçiyor!", comMid: "{min}'. Orta sahada karşılıklı top kayıpları...", comRes: "MAÇ SONUCU:", comDNP: "Süre almadığın için istatistik kaydedilmedi. Formunu yükseltmeye çalış.", comStats: "Senin İstatistiklerin: {g} Gol, {a} Asist. Rating: {r}",
+                resWin: "Harika bir galibiyet!", resDraw: "Maç Berabere bitti.", resLose: "Maalesef mağlup oldunuz.", resDNP: "Bu maçta süre almadın.",
+                bdHist: "Tarihe geçtin! Yılın en iyisi sensin!", bdAward: "🏆 Ballon d'Or Ödülü", bdMoney: "€500,000 kazandın!", bdNext: "Belki gelecek sezon...",
+                trainDo: "YAPILIYOR...", trainDone: "ANTRENMAN TAMAMLANDI!", trainGain: "+{inc} {stat} Kazanıldı!",
+                actTitleCK: "KÖŞE VURUŞU (KORNER)!", actSubCK: "Ceza sahasına kavisli bir orta kes!", actTitleFK: "SERBEST VURUŞ!", actSubFK: "Topun kavisini fare ile çiz (Basılı tutarak sürükle)", actTitleOP: "KRİTİK POZİSYON!", actSubOP: "Şut Çek veya Boştaki Arkadaşına Pas Ver!",
+                actGoal: "MÜKEMMEL GOL!", actOut: "Top dışarı gitti...", actTackle: "Defans sert girdi ve topu kaptı!", actSave: "Kaleciden müthiş kurtarış!", actAssist: "ŞIK BİR ASİST!", actBlock: "Şut defanstan döndü!", actFKGoal: "MUHTEŞEM FRİKİK GOLÜ!", actFKMiss: "Frikik az farkla kaçtı...", actCKGoal: "HARİKA ORTA VE KAFA GOLÜ!", actCKMiss: "Orta kimseye ulaşmadı...", actFKSave: "Kaleci harika uzandı!", actFKBlock: "Baraja takıldı!",
+                txtPass: "PAS VER", txtRef: "HAKEM", trAwardMsg: "Müzene yeni bir kupa kazandırdın!",
+                btnTrainPlay: "Çalış (-{cost} Enerji)"
+            },
+            en: {
+                startNew: "NEW CAREER", loadGame: "LOAD GAME", settings: "SETTINGS", exit: "EXIT",
+                mainSub: "Start Your Legendary Career", potT: "POTENTIAL", potS: "Be a Legend", bdTarget: "Reach your goal",
+                charTitle: "Choose Your Character", charSub: "Start with a real star or create your own legend.", btnBack: "Go Back", age18: "18 Yrs",
+                customTitle: "Create Custom Player", customSub: "From zero to hero...", customInfo: "Player Info", customNameLabel: "Full Name", customStart: "Start Career", customPlaceholder: "Enter your legendary name...",
+                tabHub: "Hub", tabCalendar: "Calendar", tabLeaderboard: "Ranking", tabTrophies: "Cabinet", tabTraining: "Training", tabTransfers: "Transfers", tabDonate: "Support",
+                lblBalance: "Current Balance", lblPac: "PAC", lblSho: "SHO", lblPas: "PAS", lblDri: "DRI",
+                lblWeek: "Week", lblPlayMatch: "Play Match", lblStatus: "Status", lblEnergy: "Energy", lblForm: "Manager Trust (Form)", lblSquadStatus: "Squad Role", lblValue: "Market Value",
+                lblSeasonStats: "Season Stats", lblPlayed: "Played", lblGoals: "Goals", lblAssists: "Assists", lblAvgRating: "Avg Rating",
+                trainTitle: "Training Center", trainSub: "Use energy to improve your stats and overall rating.", trainRemEnergy: "Remaining Energy", trainRest: "Rest (+50 Energy, -€2,000)",
+                transTitle: "Transfer Market", transSub: "Evaluate incoming offers based on your performance.", transNoOffer: "No transfer offers right now.", transNoOfferSub: "Score goals and make assists to attract attention!",
+                calTitle: "Season Calendar", calSub: "Upcoming critical matches, tournaments, and ceremonies.",
+                leadTitle: "World Ranking", leadSub: "Best players in the world based on goals, assists, and overall rating.",
+                trophyTitle: "Trophy Cabinet", trophySub: "All the achievements and cups of your career.", trophyEmpty: "You haven't won any trophies yet. Fight to be a legend!",
+                tblRank: "Rank", tblPlayer: "Player", tblOvr: "OVR", tblGoals: "Goals", tblAssists: "Assists", tblPts: "Points",
+                bdSub: "Player of the Year Award", bdWinner: "And the Winner is...", bdContinue: "Continue", trainOverlayTitle: "Training",
+                pmTitle: "Match Result", pmScoreboard: "Scoreboard", pmPerformance: "Your Performance", pmGoals: "Goals", pmAssists: "Assists", pmRating: "Rating", pmIncome: "Match & Salary Income:", pmBack: "Back to Menu",
+                settingsTitle: "Settings", setLang: "Language / Dil", setRes: "Resolution (Game Screen)", setGfx: "Graphics Quality", save: "Save & Apply",
+                btnSkip: "Skip Position", saveManual: "Save Career to Cloud",
+                donatorsTitle: "Supporters", donatorsSub: "Huge thanks to everyone supporting the development of this game!", btnDonate: "Donate Now",
+                // Tiers
+                league1: "Global Elite League", league2: "Premier Division", league3: "Professional League", league4: "Amateur Division",
+                // JS Variables Translated
+                toastInfo: "Info", toastExit: "Football is your life, you cannot exit!", toastError: "Error", toastName: "Please enter a name!", toastCareer: "Career Started", toastWelcome: "Welcome to your new team!", toastRest: "Rested", toastRestMsg: "Energy restored (-€2,000).", toastNoMoney: "Not enough money!", toastTired: "Too Tired", toastTiredMsg: "You need at least 20% energy to play a match.", toastOffer: "Transfer Offer!", toastOfferMsg: "Your manager brought detailed contract offers.", toastTransOK: "Transfer Completed!", toastTransOKMsg: "You signed a contract with", toastBday: "New Season!", toastBdayMsg: "Happy birthday! You are now {age} years old.", toastSalary: "Salary Paid", toastSalaryMsg: "Your salary and bonuses have been deposited.", toastSave: "Game Saved", toastSaveMsg: "Career successfully saved to the cloud.", toastLoad: "Game Loaded", toastLoadMsg: "Continue your legend where you left off!",
+                role11: "Starting XI Guaranteed", roleRot: "Rotation", roleSub: "Substitute", roleCap: "Captain", roleYedek: "Substitute", proj1: "Championship Contender", proj2: "European Cups", proj3: "Relegation Battle", proj4: "Rebuilding",
+                matchL: "League Match", matchU: "Champions League Match", matchW: "World Cup Match", matchB: "Ballon d'Or Ceremony", matchUFinal: "Champions League Final", matchWFinal: "World Cup Final",
+                calL: "Playing This Week", calN: "Upcoming", lblNextMatch: "Next Match",
+                comStart: "The referee blows the whistle and the match begins!", comSubNo: "It seems the manager won't give {name} a chance today. Stays on the bench.", comSubYes: "{name} starts on the bench. Will wait for a chance in the upcoming minutes.", comCap: "Leads the team with the captain's armband!", comSt: "On the pitch in the Starting XI!", comIn: "🔄 {min}'. Substitution: {name} is entering the game! The manager expects a spark.", comGoalTeam: "{min}'. Goal! {team} shakes the net!", comGoalOth: "{min}'. Goal! {team} takes the lead!", comMid: "{min}'. Mutual ball losses in the midfield...", comRes: "MATCH RESULT:", comDNP: "No stats recorded as you didn't play. Try to improve your form.", comStats: "Your Stats: {g} Goals, {a} Assists. Rating: {r}",
+                resWin: "Great victory!", resDraw: "The match ended in a draw.", resLose: "Unfortunately, you lost.", resDNP: "You didn't play in this match.",
+                bdHist: "You made history! You are the best of the year!", bdAward: "🏆 Ballon d'Or Award", bdMoney: "You won €500,000!", bdNext: "Maybe next season...",
+                trainDo: "IN PROGRESS...", trainDone: "TRAINING COMPLETED!", trainGain: "+{inc} {stat} Gained!",
+                actTitleCK: "CORNER KICK!", actSubCK: "Cross the ball into the penalty area!", actTitleFK: "FREE KICK!", actSubFK: "Draw the ball's curve with your mouse (Click and drag)", actTitleOP: "CRITICAL POSITION!", actSubOP: "Shoot or Pass to your open teammate!",
+                actGoal: "PERFECT GOAL!", actOut: "The ball went out...", actTackle: "Defender tackled hard and stole the ball!", actSave: "Amazing save by the goalie!", actAssist: "NICE ASSIST!", actBlock: "Shot blocked by the defense!", actFKGoal: "AMAZING FREE KICK GOAL!", actFKMiss: "Free kick missed narrowly...", actCKGoal: "GREAT CROSS AND HEADER GOAL!", actCKMiss: "Cross reached nobody...", actFKSave: "Goalie stretched wonderfully!", actFKBlock: "Hit the wall!",
+                txtPass: "PASS", txtRef: "REF", trAwardMsg: "You won a new trophy for your cabinet!",
+                btnTrainPlay: "Train (-{cost} Energy)"
+            }
+        };
+
+        const getT = (key) => I18N[appSettings.language][key] || key;
+
+        function applySettings() {
+            document.querySelectorAll('[data-i18n]').forEach(el => {
+                const key = el.getAttribute('data-i18n');
+                if (I18N[appSettings.language][key]) {
+                    el.innerText = I18N[appSettings.language][key];
+                }
+            });
+
+            const customInput = document.getElementById('customPlayerName');
+            if (customInput) customInput.placeholder = getT('customPlaceholder');
+
+            const canvas = document.getElementById('gameCanvas');
+            let [w, h] = appSettings.resolution.split('x');
+            canvas.style.width = w + 'px';
+            canvas.style.height = h + 'px';
+            
+            updateUI();
+            if(document.getElementById('screen-training').classList.contains('active')) renderTraining();
+            if(document.getElementById('screen-transfers').classList.contains('active')) renderTransfers();
+            if(document.getElementById('screen-calendar').classList.contains('active')) renderCalendar();
+            if(document.getElementById('screen-leaderboard').classList.contains('active')) renderLeaderboard();
+            if(document.getElementById('screen-trophies').classList.contains('active')) renderTrophies();
+        }
+
+        window.onload = async () => {
+            document.getElementById('setting-lang').value = appSettings.language;
+            document.getElementById('setting-res').value = appSettings.resolution;
+            document.getElementById('setting-gfx').value = appSettings.graphics;
+            applySettings();
+
+            let startBtnTxt = document.querySelector('[data-i18n="startNew"]');
+            if (startBtnTxt) startBtnTxt.innerText = appSettings.language === 'tr' ? "BAĞLANIYOR..." : "CONNECTING...";
+
+            if (window.initCloudStorage) {
+                const user = await window.initCloudStorage();
+                if (user) {
+                    const savedData = await window.loadFromCloud();
+                    if (savedData) {
+                        document.getElementById('load-game-btn').style.display = 'block';
+                    }
+                }
+            }
+            if (startBtnTxt) startBtnTxt.innerText = getT('startNew');
+        };
+
+        function showDonatorsModal() {
+            const container = document.getElementById('donators-list-container');
+            container.innerHTML = '';
+            
+            if (PATREON_SUPPORTERS.length === 0) {
+                container.innerHTML = `<p class="text-gray-500 text-center italic py-4">${appSettings.language === 'en' ? 'No supporters yet. Be the first!' : 'Henüz destekçi yok. İlk sen ol!'}</p>`;
+            } else {
+                let listHtml = '<ul class="space-y-2">';
+                PATREON_SUPPORTERS.forEach(name => {
+                    listHtml += `<li class="flex items-center text-white font-semibold"><i class="fas fa-star text-yellow-400 mr-2 text-xs"></i> ${name}</li>`;
+                });
+                listHtml += '</ul>';
+                container.innerHTML = listHtml;
+            }
+
+            document.getElementById('donators-overlay').classList.remove('hidden');
+            document.getElementById('donators-overlay').classList.add('flex');
+        }
+
+        function closeDonatorsModal() {
+            document.getElementById('donators-overlay').classList.remove('flex');
+            document.getElementById('donators-overlay').classList.add('hidden');
+        }
+
+        async function autoSave() {
+            if(!window.saveToCloud) return;
+            let dataObj = { player, gameState, aiPlayers, appSettings };
+            await window.saveToCloud(dataObj);
+            console.log("Auto-save completed.");
+        }
+
+        async function manualSave() {
+            showToast(getT('toastInfo'), appSettings.language === 'tr' ? "Kaydediliyor..." : "Saving...");
+            if(!window.saveToCloud) {
+                 showToast(getT('toastError'), appSettings.language === 'tr' ? "Bulut bağlantısı yok." : "Cloud service unavailable.");
+                 return;
+            }
+            let dataObj = { player, gameState, aiPlayers, appSettings };
+            let success = await window.saveToCloud(dataObj);
+            if(success) showToast(getT('toastSave'), getT('toastSaveMsg'));
+            else showToast(getT('toastError'), appSettings.language === 'tr' ? "Kaydetme başarısız!" : "Save failed!");
+        }
+
+        async function loadGame() {
+            let btn = document.getElementById('load-game-btn');
+            let originalHTML = btn.innerHTML;
+            btn.innerHTML = `<i class="fas fa-spinner fa-spin mx-auto"></i>`;
+
+            if(!window.loadFromCloud) {
+                showToast(getT('toastError'), "Cloud unavailable.");
+                btn.innerHTML = originalHTML;
+                return;
+            }
+
+            let data = await window.loadFromCloud();
+            if(data) {
+                player = data.player;
+                Object.defineProperty(player, 'ovr', {
+                    get: function() { return Math.floor((this.stats.pac + this.stats.sho + this.stats.pas + this.stats.dri) / 4); },
+                    configurable: true
+                });
+                gameState = data.gameState;
+                aiPlayers = data.aiPlayers;
+                if(data.appSettings) appSettings = data.appSettings;
+
+                applySettings();
+
+                document.getElementById('screen-start').classList.remove('active');
+                document.getElementById('main-nav').classList.remove('hidden');
+                document.getElementById('main-content').classList.remove('hidden');
+
+                generateNextMatch();
+                updateUI();
+                showToast(getT('toastLoad'), getT('toastLoadMsg'));
+            } else {
+                showToast(getT('toastError'), appSettings.language === 'tr' ? "Kayıt bulunamadı." : "Save not found.");
+            }
+            btn.innerHTML = originalHTML;
+        }
+
+        // --- GAME DATA & STATE ---
+        const CLUBS = {
+            tier1: ["Real Madrid", "Manchester City", "Bayern Münih", "Paris SG", "Liverpool", "Barcelona", "Manchester Utd"],
+            tier2: ["Galatasaray", "Fenerbahçe", "Beşiktaş", "Ajax", "Benfica", "Dortmund", "AS Monaco"],
+            tier3: ["Kasımpaşa", "Antalyaspor", "Sivasspor", "Getafe", "Lecce", "Nantes", "Inter Miami", "Al Nassr"],
+            tier4: ["Amatör FC", "Gençlik Spor", "Birlik Gücü", "Semt İdman Yurdu"]
+        };
+
+        const PRESETS = {
+            messi: { name: "L. Messi", club: "Barcelona", tier: 1, pac: 75, sho: 73, pas: 75, dri: 78, age: 18, countryCode: "ar", nat: "Argentina" },
+            ronaldo: { name: "C. Ronaldo", club: "Manchester Utd", tier: 1, pac: 78, sho: 76, pas: 65, dri: 74, age: 18, countryCode: "pt", nat: "Portugal" },
+            mbappe: { name: "K. Mbappé", club: "AS Monaco", tier: 2, pac: 85, sho: 74, pas: 68, dri: 76, age: 18, countryCode: "fr", nat: "France" }
+        };
+
+        let player = {
+            name: "Player",
+            countryCode: "tr",
+            nat: "Türkiye",
+            club: "Club",
+            tier: 4,
+            age: 18,
+            money: 0,
+            salary: 500,
+            goalBonus: 200,
+            assistBonus: 100,
+            value: 50000,
+            energy: 100,
+            form: 75,
+            squadRole: "Starting XI",
+            matchesAtClub: 0,
+            trophies: [],
+            stats: { pac: 55, sho: 50, pas: 50, dri: 50 },
+            season: { matches: 0, goals: 0, assists: 0, ratingSum: 0 },
+            get ovr() { return Math.floor((this.stats.pac + this.stats.sho + this.stats.pas + this.stats.dri) / 4); }
+        };
+
+        let gameState = { week: 1, transferOffers: [] };
+        let currentMatch = null;
+        let pendingTrophies = []; // For multiple trophies won at the same time
+
+        let baseAiPlayers = [
+            { name: "K. Mbappé", club: "Real Madrid", ovr: 92, goals: 0, assists: 0 },
+            { name: "E. Haaland", club: "Manchester City", ovr: 91, goals: 0, assists: 0 },
+            { name: "V. Júnior", club: "Real Madrid", ovr: 90, goals: 0, assists: 0 },
+            { name: "J. Bellingham", club: "Real Madrid", ovr: 89, goals: 0, assists: 0 },
+            { name: "L. Messi", club: "Inter Miami", ovr: 88, goals: 0, assists: 0 },
+            { name: "C. Ronaldo", club: "Al Nassr", ovr: 86, goals: 0, assists: 0 },
+            { name: "R. Lewandowski", club: "Barcelona", ovr: 88, goals: 0, assists: 0 }
+        ];
+        let aiPlayers = [];
+
+        let stadiumFans = [];
+        for(let i=0; i<1000; i++) {
+            stadiumFans.push({
+                x: Math.random() * 800,
+                y: Math.random() > 0.5 ? Math.random() * 45 : 455 + Math.random() * 45,
+                c: ['#ef4444', '#3b82f6', '#10b981', '#f59e0b', '#ffffff', '#a855f7', '#6366f1'][Math.floor(Math.random()*7)],
+                blinkOff: Math.random() 
+            });
+        }
+        let adColors = ['#dc2626', '#1d4ed8', '#111827', '#ffffff', '#facc15'];
+
+        function showToast(title, msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-title').innerText = title;
+            document.getElementById('toast-msg').innerText = msg;
+            toast.style.right = '20px';
+            setTimeout(() => { toast.style.right = '-300px'; }, 3000);
+        }
+
+        function showSettingsModal() {
+            document.getElementById('settings-overlay').classList.remove('hidden');
+            document.getElementById('settings-overlay').classList.add('flex');
+            document.getElementById('setting-lang').value = appSettings.language;
+            document.getElementById('setting-res').value = appSettings.resolution;
+            document.getElementById('setting-gfx').value = appSettings.graphics;
+        }
+
+        function closeSettingsModal() {
+            document.getElementById('settings-overlay').classList.remove('flex');
+            document.getElementById('settings-overlay').classList.add('hidden');
+        }
+
+        function saveSettings() {
+            appSettings.language = document.getElementById('setting-lang').value;
+            appSettings.resolution = document.getElementById('setting-res').value;
+            appSettings.graphics = document.getElementById('setting-gfx').value;
+            applySettings();
+            closeSettingsModal();
+            showToast(appSettings.language === 'tr' ? "Ayarlar Kaydedildi" : "Settings Saved", "");
+        }
+
+        function switchTab(tabId) {
+            document.querySelectorAll('.top-nav button').forEach(b => {
+                b.classList.remove('active', 'text-[#00ff88]');
+                b.classList.add('text-gray-400');
+            });
+            const activeBtn = document.getElementById(`tab-${tabId}`);
+            activeBtn.classList.add('active', 'text-[#00ff88]');
+            activeBtn.classList.remove('text-gray-400');
+
+            document.querySelectorAll('#main-content .screen').forEach(s => s.classList.remove('active'));
+            document.getElementById(`screen-${tabId}`).classList.add('active');
+
+            if(tabId === 'hub') updateUI();
+            if(tabId === 'training') renderTraining();
+            if(tabId === 'transfers') renderTransfers();
+            if(tabId === 'calendar') renderCalendar();
+            if(tabId === 'leaderboard') renderLeaderboard();
+            if(tabId === 'trophies') renderTrophies();
+        }
+
+        function showCharSelect() {
+            document.getElementById('screen-start').classList.remove('active');
+            document.getElementById('screen-char-select').classList.remove('hidden');
+            document.getElementById('screen-char-select').classList.add('active');
+            document.getElementById('custom-player-area').classList.add('hidden');
+        }
+
+        function backToMenu() {
+            document.getElementById('screen-char-select').classList.remove('active');
+            document.getElementById('screen-char-select').classList.add('hidden');
+            document.getElementById('screen-start').classList.add('active');
+        }
+
+        function showCustomPlayerModal() {
+            document.getElementById('custom-player-area').classList.remove('hidden');
+            document.getElementById('customPlayerName').focus();
+        }
+
+        function initCareer(presetId) {
+            if(presetId === 'custom') {
+                const nameInput = document.getElementById('customPlayerName').value.trim();
+                if(!nameInput) { showToast(getT('toastError'), getT('toastName')); return; }
+                player.name = nameInput;
+                player.countryCode = "tr";
+                player.nat = "Türkiye";
+                player.club = CLUBS.tier4[Math.floor(Math.random() * CLUBS.tier4.length)];
+                player.tier = 4;
+                player.age = 18;
+                player.salary = 500;
+                player.stats = { pac: 55, sho: 50, pas: 50, dri: 50 };
+            } else {
+                let p = PRESETS[presetId];
+                player.name = p.name;
+                player.countryCode = p.countryCode;
+                player.nat = p.nat;
+                player.club = p.club;
+                player.tier = p.tier;
+                player.age = p.age;
+                player.salary = 10000;
+                player.stats = { pac: p.pac, sho: p.sho, pas: p.pas, dri: p.dri };
+            }
+            
+            aiPlayers = JSON.parse(JSON.stringify(baseAiPlayers));
+            aiPlayers = aiPlayers.filter(ai => ai.name !== player.name);
+
+            player.money = 0;
+            player.energy = 100;
+            player.form = 70;
+            player.matchesAtClub = 0;
+            player.squadRole = "Starting XI";
+            player.goalBonus = 200;
+            player.assistBonus = 100;
+            player.trophies = [];
+            player.season = { matches: 0, goals: 0, assists: 0, ratingSum: 0 };
+            gameState.week = 1;
+            gameState.transferOffers = [];
+            
+            document.getElementById('screen-char-select').classList.remove('active');
+            document.getElementById('screen-char-select').classList.add('hidden');
+            
+            document.getElementById('main-nav').classList.remove('hidden');
+            document.getElementById('main-content').classList.remove('hidden');
+            
+            generateNextMatch();
+            updateUI();
+            showToast(getT('toastCareer'), getT('toastWelcome'));
+            autoSave();
+        }
+
+        function updateSquadRole() {
+            if (player.form >= 90 && player.matchesAtClub >= 15) {
+                player.squadRole = "Captain";
+            } else if (player.form >= 50) {
+                player.squadRole = "Starting XI";
+            } else {
+                player.squadRole = "Substitute";
+            }
+        }
+
+        function getLeagueName(tier) {
+            return getT('league' + tier);
+        }
+
+        function updateUI() {
+            document.getElementById('ui-playerName').innerText = player.name;
+            document.getElementById('ui-club').innerText = player.club;
+            document.getElementById('ui-league').innerText = getLeagueName(player.tier);
+            document.getElementById('ui-money').innerText = player.money.toLocaleString();
+            
+            document.getElementById('ui-cardName').innerText = player.name;
+            document.getElementById('ui-age').innerText = player.age + (appSettings.language === 'en' ? " Yrs" : " Yaş");
+            document.getElementById('ui-ovr').innerText = player.ovr;
+            document.getElementById('ui-card-pac').innerText = player.stats.pac;
+            document.getElementById('ui-card-sho').innerText = player.stats.sho;
+            document.getElementById('ui-card-pas').innerText = player.stats.pas;
+            document.getElementById('ui-card-dri').innerText = player.stats.dri;
+
+            let initials = player.name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
+            document.getElementById('ui-player-img').src = `https://ui-avatars.com/api/?name=${initials}&background=0a0a0f&color=00ff88&size=150&rounded=true&bold=true`;
+
+            document.getElementById('ui-flag').src = `https://flagcdn.com/w40/${player.countryCode}.png`;
+            document.getElementById('ui-flag').alt = player.nat;
+
+            document.getElementById('ui-energy-text').innerText = player.energy + '%';
+            document.getElementById('ui-energy-bar').style.width = player.energy + '%';
+            if(player.energy < 30) document.getElementById('ui-energy-bar').style.background = 'red';
+            else document.getElementById('ui-energy-bar').style.background = 'linear-gradient(90deg, var(--secondary), var(--primary))';
+
+            document.getElementById('ui-form-text').innerText = `%${Math.floor(player.form)}`;
+            document.getElementById('ui-form-bar').style.width = player.form + '%';
+            if(player.form < 40) document.getElementById('ui-form-bar').style.background = 'red';
+            else document.getElementById('ui-form-bar').style.background = 'linear-gradient(90deg, #00b8ff, #0055ff)';
+
+            let roleBadge = document.getElementById('ui-squad-role');
+            let trRole = player.squadRole;
+            if (player.squadRole === "Captain") trRole = getT('roleCap');
+            else if (player.squadRole === "Substitute") trRole = getT('roleYedek');
+            else trRole = getT('role11');
+
+            roleBadge.innerText = trRole.toUpperCase();
+            if (player.squadRole === "Captain") roleBadge.className = "font-black text-sm bg-yellow-500/20 text-yellow-400 px-2 py-1 rounded border border-yellow-500/50";
+            else if (player.squadRole === "Substitute") roleBadge.className = "font-black text-sm bg-gray-500/20 text-gray-400 px-2 py-1 rounded border border-gray-500/50";
+            else roleBadge.className = "font-black text-sm bg-[#00ff88]/20 text-[#00ff88] px-2 py-1 rounded border border-[#00ff88]/50";
+
+            player.value = Math.floor(Math.pow(player.ovr, 3) * 1.5 + (player.season.goals * 50000) * (player.form/50));
+            document.getElementById('ui-value').innerText = player.value.toLocaleString();
+
+            document.getElementById('ui-stat-matches').innerText = player.season.matches;
+            document.getElementById('ui-stat-goals').innerText = player.season.goals;
+            document.getElementById('ui-stat-assists').innerText = player.season.assists;
+            let avgRating = player.season.matches > 0 ? (player.season.ratingSum / player.season.matches).toFixed(1) : "0.0";
+            document.getElementById('ui-stat-rating').innerText = avgRating;
+
+            document.getElementById('ui-week').innerText = gameState.week;
+            
+            document.getElementById('ui-match-title').innerText = `${getT('lblNextMatch')} (${currentMatch ? currentMatch.type : ''})`;
+        }
+
+        const getTrainingTypes = () => [
+            { id: 'pac', name: appSettings.language === 'tr' ? 'Sprint Çalışması' : 'Sprint Training', desc: appSettings.language === 'tr' ? 'Hız özelliğini artırır.' : 'Improves your pace stat.', cost: 20, icon: 'fa-bolt' },
+            { id: 'sho', name: appSettings.language === 'tr' ? 'Şut Pratiği' : 'Shooting Practice', desc: appSettings.language === 'tr' ? 'Şut özelliğini artırır.' : 'Improves your shooting stat.', cost: 25, icon: 'fa-futbol' },
+            { id: 'pas', name: appSettings.language === 'tr' ? 'Pas Organizasyonu' : 'Pass Drills', desc: appSettings.language === 'tr' ? 'Pas özelliğini artırır.' : 'Improves your passing stat.', cost: 20, icon: 'fa-shoe-prints' },
+            { id: 'dri', name: appSettings.language === 'tr' ? 'Top Kontrolü' : 'Ball Control', desc: appSettings.language === 'tr' ? 'Top sürme özelliğini artırır.' : 'Improves your dribbling stat.', cost: 20, icon: 'fa-route' }
+        ];
+
+        function renderTraining() {
+            let trainText = document.getElementById('train-rest-text');
+            if(trainText) trainText.innerText = getT('trainRest');
+            document.getElementById('train-energy').innerText = player.energy + '%';
+            const container = document.getElementById('training-modules');
+            container.innerHTML = '';
+
+            getTrainingTypes().forEach(t => {
+                const btn = document.createElement('div');
+                btn.className = `fc-tile p-5 flex flex-col items-center text-center ${player.energy < t.cost ? 'opacity-50 pointer-events-none' : ''}`;
+                let btnTxt = getT('btnTrainPlay').replace('{cost}', t.cost);
+                btn.innerHTML = `
+                    <i class="fas ${t.icon} text-3xl mb-3 text-[#00b8ff]"></i>
+                    <h4 class="font-bold text-lg">${t.name}</h4>
+                    <p class="text-xs text-gray-400 mt-1 mb-4 h-8">${t.desc}</p>
+                    <div class="mt-auto w-full">
+                        <button onclick="trainStat('${t.id}', ${t.cost}, '${t.name}', '${t.icon}')" class="w-full bg-white/10 hover:bg-[#00ff88] hover:text-black transition py-2 rounded font-bold border border-white/20 hover:border-transparent text-sm">
+                            ${btnTxt}
+                        </button>
+                    </div>
+                `;
+                container.appendChild(btn);
+            });
+        }
+
+        function trainStat(statId, cost, name, icon) {
+            if (player.energy >= cost) {
+                const overlay = document.getElementById('training-overlay');
+                const title = document.getElementById('training-title');
+                const iconEl = document.getElementById('training-icon');
+                const progress = document.getElementById('training-progress');
+                const result = document.getElementById('training-result');
+
+                overlay.classList.remove('hidden');
+                overlay.classList.add('flex');
+                
+                title.innerText = getT('trainDo');
+                iconEl.className = `fas ${icon} text-7xl text-[#00ff88] mb-6 animate-pulse drop-shadow-[0_0_20px_rgba(0,255,136,0.5)]`;
+                progress.style.width = '0%';
+                result.style.opacity = '0';
+                result.style.transform = 'scale(0.5)';
+
+                setTimeout(() => { progress.style.width = '100%'; }, 50);
+
+                setTimeout(() => {
+                    player.energy -= cost;
+                    let increase = Math.floor(Math.random() * 2) + 1; 
+                    player.stats[statId] += increase;
+                    if(player.stats[statId] > 99) player.stats[statId] = 99;
+
+                    title.innerText = getT('trainDone');
+                    iconEl.className = "fas fa-check-circle text-7xl text-[#00ff88] mb-6 drop-shadow-[0_0_30px_rgba(0,255,136,0.8)]";
+                    
+                    let statName = document.querySelector(`[data-i18n="lbl${statId.charAt(0).toUpperCase() + statId.slice(1)}"]`).innerText;
+                    result.innerText = getT('trainGain').replace('{inc}', increase).replace('{stat}', statName);
+                    result.style.opacity = '1';
+                    result.style.transform = 'scale(1)';
+
+                    setTimeout(() => {
+                        overlay.classList.remove('flex');
+                        overlay.classList.add('hidden');
+                        renderTraining();
+                        updateUI();
+                        autoSave();
+                    }, 2000);
+                }, 1550); 
+            }
+        }
+
+        function restPlayer() {
+            if (player.money >= 2000) {
+                player.money -= 2000;
+                player.energy = Math.min(100, player.energy + 50);
+                showToast(getT('toastRest'), getT('toastRestMsg'));
+                renderTraining();
+                updateUI();
+                autoSave();
+            } else {
+                showToast(getT('toastError'), getT('toastNoMoney'));
+            }
+        }
+
+        // --- MATCH SIMULATION & ENGINE ---
+        function generateNextMatch() {
+            let opponent = "";
+            let eventType = getT('matchL');
+            let isHome = Math.random() > 0.5;
+            
+            let weekMod = gameState.week % 52;
+            if (weekMod === 0) weekMod = 52; 
+
+            if (weekMod === 10 || weekMod === 20 || weekMod === 30) {
+                eventType = `🌟 ${getT('matchU')}`;
+                let topClubs = CLUBS.tier1.concat(CLUBS.tier2);
+                opponent = topClubs[Math.floor(Math.random() * topClubs.length)];
+            } else if (weekMod === 40) {
+                eventType = `🏆 ${getT('matchUFinal')}`;
+                let topClubs = CLUBS.tier1.concat(CLUBS.tier2);
+                opponent = topClubs[Math.floor(Math.random() * topClubs.length)];
+                isHome = false;
+            } else if (weekMod === 50) {
+                eventType = `🌍 ${getT('matchWFinal')}`;
+                let nations = ["Fransa", "Brezilya", "İngiltere", "Arjantin", "İspanya", "Almanya", "Portekiz", "İtalya"];
+                if(appSettings.language === 'en') nations = ["France", "Brazil", "England", "Argentina", "Spain", "Germany", "Portugal", "Italy"];
+                opponent = nations[Math.floor(Math.random() * nations.length)];
+                isHome = false;
+            } else {
+                let opponents = CLUBS["tier" + player.tier];
+                opponent = opponents[Math.floor(Math.random() * opponents.length)];
+                while(opponent === player.club && opponents.length > 1) {
+                    opponent = opponents[Math.floor(Math.random() * opponents.length)];
+                }
+            }
+            
+            currentMatch = {
+                home: isHome ? player.club : opponent,
+                away: isHome ? opponent : player.club,
+                scoreHome: 0,
+                scoreAway: 0,
+                minute: 0,
+                entryMinute: 0,
+                isPlayerHome: isHome,
+                playerGoals: 0,
+                playerAssists: 0,
+                interval: null,
+                type: eventType,
+                weekMod: weekMod
+            };
+
+            let titleEl = document.getElementById('ui-match-title');
+            if(titleEl) titleEl.innerText = `${getT('lblNextMatch')} (${eventType})`;
+            document.getElementById('ui-match-home').innerText = currentMatch.home;
+            document.getElementById('ui-match-away').innerText = currentMatch.away;
+        }
+
+        function startMatchSimulation() {
+            if(player.energy < 20) {
+                showToast(getT('toastTired'), getT('toastTiredMsg'));
+                return;
+            }
+
+            document.getElementById('main-nav').classList.add('hidden');
+            document.getElementById('main-content').classList.add('hidden');
+            const simOverlay = document.getElementById('match-simulation-overlay');
+            simOverlay.classList.remove('hidden');
+            simOverlay.classList.add('flex');
+
+            document.getElementById('sim-home-name').innerText = currentMatch.home;
+            document.getElementById('sim-away-name').innerText = currentMatch.away;
+            document.getElementById('sim-score-home').innerText = "0";
+            document.getElementById('sim-score-away').innerText = "0";
+            document.getElementById('sim-time').innerText = "00:00";
+            document.getElementById('commentary-box').innerHTML = "";
+
+            addCommentary(getT('comStart'), 'text-gray-400');
+            
+            if (player.squadRole === "Substitute") {
+                let rand = Math.random();
+                if (rand < 0.2) currentMatch.entryMinute = 90; 
+                else if (rand < 0.5) currentMatch.entryMinute = 75; 
+                else currentMatch.entryMinute = 60; 
+                
+                if (currentMatch.entryMinute === 90) addCommentary(getT('comSubNo').replace('{name}', player.name), 'text-gray-500');
+                else addCommentary(getT('comSubYes').replace('{name}', player.name), 'text-yellow-500');
+            } else {
+                currentMatch.entryMinute = 0;
+                let titleMsg = player.squadRole === "Captain" ? getT('comCap') : getT('comSt');
+                addCommentary(`${player.name} ${titleMsg}`, 'text-[#00ff88]');
+            }
+            
+            player.energy = Math.max(0, player.energy - 30);
+            currentMatch.interval = setInterval(matchTick, 300);
+        }
+
+        function matchTick() {
+            if(currentMatch.minute >= 90) {
+                endMatch();
+                return;
+            }
+
+            currentMatch.minute += 1;
+            document.getElementById('sim-time').innerText = `${currentMatch.minute}:00`;
+
+            if(player.squadRole === "Substitute" && currentMatch.minute === currentMatch.entryMinute && currentMatch.entryMinute < 90) {
+                 addCommentary(getT('comIn').replace('{min}', currentMatch.minute).replace('{name}', player.name), 'text-[#00b8ff] font-bold text-lg');
+            }
+
+            let r = Math.random();
+            let chanceProb = 0;
+            if (currentMatch.minute >= currentMatch.entryMinute && currentMatch.entryMinute < 90) {
+                chanceProb = 0.03 + (player.ovr / 2000); 
+            }
+            
+            if(r < chanceProb) {
+                clearInterval(currentMatch.interval);
+                triggerActionPhase();
+                return;
+            }
+
+            if(r > 0.98) {
+                if(Math.random() > 0.5) {
+                    currentMatch.scoreHome++;
+                    document.getElementById('sim-score-home').innerText = currentMatch.scoreHome;
+                    addCommentary(getT('comGoalTeam').replace('{min}', currentMatch.minute).replace('{team}', currentMatch.home), currentMatch.isPlayerHome ? 'text-[#00ff88]' : 'text-red-500');
+                } else {
+                    currentMatch.scoreAway++;
+                    document.getElementById('sim-score-away').innerText = currentMatch.scoreAway;
+                    addCommentary(getT('comGoalOth').replace('{min}', currentMatch.minute).replace('{team}', currentMatch.away), !currentMatch.isPlayerHome ? 'text-[#00ff88]' : 'text-red-500');
+                }
+            } else if (r > 0.90) {
+                 addCommentary(getT('comMid').replace('{min}', currentMatch.minute), 'text-gray-500');
+            }
+        }
+
+        function addCommentary(text, colorClass) {
+            const box = document.getElementById('commentary-box');
+            const el = document.createElement('div');
+            el.className = `p-3 rounded bg-white/5 border-l-4 border-gray-600 shadow-sm ${colorClass} animation-fadeIn text-sm md:text-base`;
+            el.innerHTML = text;
+            box.appendChild(el);
+            box.scrollTop = box.scrollHeight;
+        }
+
+        function endMatch() {
+            clearInterval(currentMatch.interval);
+            
+            let resultText = getT('resDraw');
+            let matchRating = 6.0;
+
+            let myScore = currentMatch.isPlayerHome ? currentMatch.scoreHome : currentMatch.scoreAway;
+            let oppScore = currentMatch.isPlayerHome ? currentMatch.scoreAway : currentMatch.scoreHome;
+
+            if(myScore > oppScore) resultText = getT('resWin');
+            if(myScore < oppScore) resultText = getT('resLose');
+
+            if (currentMatch.entryMinute === 90) {
+                resultText = getT('resDNP');
+                matchRating = 0.0;
+            } else {
+                matchRating += (currentMatch.playerGoals * 1.5) + (currentMatch.playerAssists * 1.0);
+                if(myScore > oppScore) matchRating += 0.5;
+                if(player.squadRole === "Substitute") matchRating += 0.5;
+                matchRating = Math.min(10.0, Math.max(4.0, matchRating));
+                
+                if(matchRating > 8.0) player.form += 8;
+                else if (matchRating > 6.5) player.form += 3;
+                else if (matchRating < 5.0) player.form -= 6;
+                else player.form -= 2;
+
+                player.season.matches++;
+                player.season.goals += currentMatch.playerGoals;
+                player.season.assists += currentMatch.playerAssists;
+                player.season.ratingSum += matchRating;
+            }
+
+            // TROPHY CHECKS
+            if (myScore > oppScore) {
+                let curYear = 2026 + Math.floor((gameState.week - 1) / 52);
+                if (currentMatch.weekMod === 40 && player.tier <= 2) {
+                    pendingTrophies.push({ name: appSettings.language === 'en' ? 'Champions League' : 'Şampiyonlar Ligi', year: curYear, icon: 'fa-star', color: 'text-[#00b8ff]', club: player.club });
+                } else if (currentMatch.weekMod === 50) {
+                    pendingTrophies.push({ name: appSettings.language === 'en' ? 'World Cup' : 'Dünya Kupası', year: curYear, icon: 'fa-globe', color: 'text-[#00ff88]', club: player.nat });
+                }
+            }
+
+            player.matchesAtClub++;
+            player.form = Math.max(0, Math.min(100, player.form));
+            updateSquadRole();
+            
+            let matchIncome = 0;
+            if (currentMatch.entryMinute < 90) {
+                matchIncome = player.salary + (currentMatch.playerGoals * player.goalBonus) + (currentMatch.playerAssists * player.assistBonus);
+            } else {
+                matchIncome = player.salary;
+            }
+            player.money += matchIncome;
+
+            aiPlayers.forEach(ai => {
+                let aiChance = (ai.ovr / 100) * 1.2; 
+                if (Math.random() < aiChance) ai.goals += Math.floor(Math.random() * 3);
+                if (Math.random() < aiChance) ai.assists += Math.floor(Math.random() * 2);
+            });
+
+            addCommentary(`${getT('comRes')} ${currentMatch.home} ${currentMatch.scoreHome} - ${currentMatch.scoreAway} ${currentMatch.away}`, 'text-white font-bold text-xl mt-4 border-l-[#00b8ff]');
+            
+            if (currentMatch.entryMinute === 90) {
+                addCommentary(getT('comDNP'), 'text-gray-500 font-bold');
+            } else {
+                addCommentary(getT('comStats').replace('{g}', currentMatch.playerGoals).replace('{a}', currentMatch.playerAssists).replace('{r}', matchRating.toFixed(1)), 'text-yellow-400 font-bold');
+            }
+
+            setTimeout(() => {
+                showPostMatchStats(matchRating, resultText, matchIncome);
+            }, 3000);
+        }
+
+        function showPostMatchStats(rating, resultText, income) {
+            document.getElementById('pm-result-text').innerText = resultText;
+            
+            if (appSettings.language === 'en') {
+                document.getElementById('pm-result-text').className = (resultText.includes('victory')) ? 'text-xl font-bold mb-8 text-[#00ff88] text-center drop-shadow' : (resultText.includes('draw') ? 'text-xl font-bold mb-8 text-yellow-400 text-center drop-shadow' : 'text-xl font-bold mb-8 text-red-500 text-center drop-shadow');
+            } else {
+                document.getElementById('pm-result-text').className = (resultText.includes('galibiyet')) ? 'text-xl font-bold mb-8 text-[#00ff88] text-center drop-shadow' : (resultText.includes('Berabere') ? 'text-xl font-bold mb-8 text-yellow-400 text-center drop-shadow' : 'text-xl font-bold mb-8 text-red-500 text-center drop-shadow');
+            }
+            
+            document.getElementById('pm-home').innerText = currentMatch.home;
+            document.getElementById('pm-away').innerText = currentMatch.away;
+            document.getElementById('pm-score').innerText = `${currentMatch.scoreHome} - ${currentMatch.scoreAway}`;
+            
+            document.getElementById('pm-goals').innerText = currentMatch.playerGoals;
+            document.getElementById('pm-assists').innerText = currentMatch.playerAssists;
+            document.getElementById('pm-rating').innerText = rating.toFixed(1);
+            document.getElementById('pm-money').innerText = income.toLocaleString();
+
+            document.getElementById('match-simulation-overlay').classList.remove('flex');
+            document.getElementById('match-simulation-overlay').classList.add('hidden');
+            
+            const postMatchScreen = document.getElementById('post-match-overlay');
+            postMatchScreen.classList.remove('hidden');
+            postMatchScreen.classList.add('flex');
+        }
+
+        function closePostMatch() {
+            document.getElementById('post-match-overlay').classList.remove('flex');
+            document.getElementById('post-match-overlay').classList.add('hidden');
+            
+            if (pendingTrophies.length > 0) {
+                showNextTrophy();
+            } else {
+                document.getElementById('main-nav').classList.remove('hidden');
+                document.getElementById('main-content').classList.remove('hidden');
+                
+                if (gameState.week % 52 === 0) {
+                    triggerBallonDor();
+                } else {
+                    advanceWeek();
+                }
+            }
+        }
+
+        // --- TROPHY DISPLAY LOGIC ---
+        function showNextTrophy() {
+            if (pendingTrophies.length === 0) {
+                closeTrophyOverlay();
+                return;
+            }
+            let t = pendingTrophies.shift();
+            player.trophies.push(t);
+            
+            document.getElementById('trophy-win-icon').className = `fas ${t.icon} text-8xl mb-6 animate-bounce trophy-shine ${t.color}`;
+            document.getElementById('trophy-win-title').innerText = t.name.toUpperCase();
+            document.getElementById('trophy-overlay').classList.remove('hidden');
+            document.getElementById('trophy-overlay').classList.add('flex');
+        }
+
+        function closeTrophyOverlay() {
+            document.getElementById('trophy-overlay').classList.remove('flex');
+            document.getElementById('trophy-overlay').classList.add('hidden');
+            
+            if (pendingTrophies.length > 0) {
+                showNextTrophy();
+            } else {
+                document.getElementById('main-nav').classList.remove('hidden');
+                document.getElementById('main-content').classList.remove('hidden');
+                
+                if (gameState.week % 52 === 0) {
+                    triggerBallonDor();
+                } else {
+                    advanceWeek();
+                }
+            }
+        }
+
+        function advanceWeek() {
+            gameState.week++;
+            if (gameState.week % 52 === 1 && gameState.week > 1) {
+                player.age++;
+                let curYear = 2026 + Math.floor((gameState.week - 1) / 52) - 1; 
+                
+                let avg = player.season.matches > 0 ? (player.season.ratingSum / player.season.matches) : 0;
+                if (avg >= 7.5) { 
+                    let leagueTrophyName = appSettings.language === 'en' ? 'League Champion' : 'Lig Şampiyonu';
+                    pendingTrophies.push({ name: `${getLeagueName(player.tier)} - ${leagueTrophyName}`, year: curYear, icon: 'fa-shield-halved', color: 'text-gray-300', club: player.club });
+                }
+
+                showToast(getT('toastBday'), getT('toastBdayMsg').replace('{age}', player.age));
+                
+                player.season = { matches: 0, goals: 0, assists: 0, ratingSum: 0 };
+                aiPlayers.forEach(ai => { ai.goals = 0; ai.assists = 0; });
+            }
+            
+            checkTransfers();
+            generateNextMatch();
+            updateUI();
+            showToast(getT('toastSalary'), getT('toastSalaryMsg'));
+            autoSave();
+            
+            if (pendingTrophies.length > 0 && document.getElementById('main-content').classList.contains('hidden') === false) {
+                document.getElementById('main-nav').classList.add('hidden');
+                document.getElementById('main-content').classList.add('hidden');
+                showNextTrophy();
+            }
+        }
+
+        // --- CALENDAR & LEADERBOARD & TROPHIES ---
+        function renderCalendar() {
+            const container = document.getElementById('calendar-container');
+            container.innerHTML = '';
+            for(let w = gameState.week; w <= gameState.week + 51; w++) {
+                let weekMod = w % 52;
+                if(weekMod === 0) weekMod = 52;
+                
+                let title = getT('matchL');
+                let icon = "fa-futbol text-gray-400";
+                let bg = "bg-black/30 border-gray-800";
+                
+                if (weekMod === 10 || weekMod === 20 || weekMod === 30) {
+                    title = getT('matchU');
+                    icon = "fa-star text-[#00b8ff] animate-pulse";
+                    bg = "bg-blue-900/20 border-[#00b8ff]/30";
+                } else if (weekMod === 40) {
+                    title = getT('matchUFinal');
+                    icon = "fa-star text-[#00b8ff] animate-pulse";
+                    bg = "bg-blue-900/40 border-[#00b8ff]/50 shadow-[0_0_10px_rgba(0,184,255,0.2)]";
+                } else if (weekMod === 50) {
+                    title = getT('matchWFinal');
+                    icon = "fa-globe text-[#00ff88]";
+                    bg = "bg-green-900/40 border-[#00ff88]/50 shadow-[0_0_10px_rgba(0,255,136,0.2)]";
+                } else if (weekMod === 52) {
+                    title = getT('matchB');
+                    icon = "fa-trophy text-yellow-400";
+                    bg = "bg-yellow-900/20 border-yellow-400/50 shadow-[0_0_15px_rgba(255,215,0,0.2)]";
+                }
+                
+                let statusTxt = w === gameState.week ? getT('calL') : getT('calN');
+                
+                container.innerHTML += `
+                    <div class="fc-tile p-4 flex items-center gap-4 ${bg} border">
+                        <div class="bg-black/50 p-3 rounded-lg w-16 text-center border border-white/5">
+                            <p class="text-xs text-gray-500 uppercase">${getT('lblWeek')}</p>
+                            <p class="font-bold text-white text-xl">${w}</p>
+                        </div>
+                        <div>
+                            <h4 class="font-bold text-lg text-white"><i class="fas ${icon} mr-2"></i>${title}</h4>
+                            <p class="text-sm ${w === gameState.week ? 'text-[#00ff88] font-bold' : 'text-gray-400'}">${statusTxt}</p>
+                        </div>
+                    </div>
+                `;
+            }
+        }
+        
+        function getLeaderboardData() {
+            let list = [...aiPlayers];
+            let userPts = (player.season.goals * 2) + (player.season.assists * 1) + (player.ovr * 0.5);
+            list.push({
+                name: player.name + (appSettings.language === 'en' ? " (You)" : " (Sen)"),
+                ovr: player.ovr,
+                goals: player.season.goals,
+                assists: player.season.assists,
+                pts: userPts,
+                isUser: true
+            });
+            list.forEach(p => { if(!p.isUser) p.pts = (p.goals * 2) + (p.assists * 1) + (p.ovr * 0.5); });
+            list.sort((a, b) => b.pts - a.pts);
+            return list;
+        }
+
+        function renderLeaderboard() {
+            const tbody = document.getElementById('leaderboard-container');
+            tbody.innerHTML = '';
+            let list = getLeaderboardData();
+            list.forEach((p, index) => {
+                let isTop = index === 0;
+                let bg = p.isUser ? "bg-[#00ff88]/10 font-bold" : "border-b border-gray-800/50";
+                let rankColor = isTop ? "text-yellow-400 text-2xl font-black drop-shadow" : "text-gray-500 font-bold";
+                tbody.innerHTML += `
+                    <tr class="${bg} hover:bg-white/5 transition">
+                        <td class="p-4 ${rankColor}">${index + 1}</td>
+                        <td class="p-4">
+                            <span class="${p.isUser ? 'text-[#00ff88]' : 'text-white'} text-lg">${p.name}</span>
+                            ${isTop ? '<i class="fas fa-crown text-yellow-400 ml-2 text-sm"></i>' : ''}
+                        </td>
+                        <td class="p-4 text-center text-gray-300 font-bold">${p.ovr}</td>
+                        <td class="p-4 text-center font-bold text-white">${p.goals}</td>
+                        <td class="p-4 text-center font-bold text-gray-400">${p.assists}</td>
+                        <td class="p-4 text-center text-yellow-400 font-black text-lg">${Math.floor(p.pts)}</td>
+                    </tr>
+                `;
+            });
+        }
+
+        function renderTrophies() {
+            const container = document.getElementById('trophies-container');
+            const noTrophies = document.getElementById('no-trophies');
+            
+            // Clean container except the empty state
+            Array.from(container.children).forEach(child => {
+                if (child.id !== 'no-trophies') child.remove();
+            });
+
+            if (player.trophies.length === 0) {
+                noTrophies.style.display = 'block';
+            } else {
+                noTrophies.style.display = 'none';
+                player.trophies.forEach(t => {
+                    const el = document.createElement('div');
+                    el.className = 'fc-tile p-4 flex flex-col items-center justify-center text-center h-48 border border-white/10 hover:border-yellow-500/50';
+                    el.innerHTML = `
+                        <i class="fas ${t.icon} text-5xl mb-3 ${t.color} drop-shadow-md"></i>
+                        <h4 class="font-bold text-sm text-white h-10 flex items-center">${t.name}</h4>
+                        <p class="text-xs text-[#00b8ff] font-bold mt-1">${t.club}</p>
+                        <p class="text-xs text-gray-500 font-bold">${t.year}</p>
+                    `;
+                    container.appendChild(el);
+                });
+            }
+        }
+        
+        function triggerBallonDor() {
+            let list = getLeaderboardData();
+            let winner = list[0];
+            document.getElementById('ballondor-winner').innerText = winner.name;
+            let gL = appSettings.language === 'en' ? "Goals" : "Gol";
+            let aL = appSettings.language === 'en' ? "Assists" : "Asist";
+            document.getElementById('ballondor-stats').innerText = `${winner.goals} ${gL} | ${winner.assists} ${aL} | ${winner.ovr} OVR`;
+            
+            let curYear = 2026 + Math.floor((gameState.week - 1) / 52);
+
+            if (winner.isUser) {
+                document.getElementById('ballondor-msg').innerText = getT('bdHist');
+                document.getElementById('ballondor-msg').className = "text-2xl text-[#00ff88] font-black mt-4 drop-shadow";
+                player.money += 500000; 
+                showToast(getT('bdAward'), getT('bdMoney'));
+                
+                // Add to cabinet
+                player.trophies.push({ name: "Ballon d'Or", year: curYear, icon: 'fa-trophy', color: 'text-yellow-400', club: player.club });
+            } else {
+                document.getElementById('ballondor-msg').innerText = getT('bdNext');
+                document.getElementById('ballondor-msg').className = "text-xl text-gray-400 mt-4";
+            }
+            
+            document.getElementById('ballondor-overlay').classList.remove('hidden');
+            document.getElementById('ballondor-overlay').classList.add('flex');
+        }
+        
+        function closeBallonDor() {
+            document.getElementById('ballondor-overlay').classList.remove('flex');
+            document.getElementById('ballondor-overlay').classList.add('hidden');
+            advanceWeek();
+        }
+
+        // --- TRANSFER LOGIC ---
+        function checkTransfers() {
+            if(gameState.week % 3 !== 0) return;
+
+            gameState.transferOffers = [];
+            
+            let eligibleTiers = [];
+            if(player.ovr >= 85) eligibleTiers = [1, 2];
+            else if(player.ovr >= 75) eligibleTiers = [2, 3];
+            else if(player.ovr >= 65) eligibleTiers = [3, 4];
+            else eligibleTiers = [4];
+
+            let numOffers = Math.floor(Math.random() * 2) + 1;
+            
+            for(let i=0; i<numOffers; i++) {
+                let tier = eligibleTiers[Math.floor(Math.random() * eligibleTiers.length)];
+                let clubList = CLUBS["tier"+tier];
+                let club = clubList[Math.floor(Math.random() * clubList.length)];
+                
+                if(club !== player.club) {
+                    let newSalary = player.salary * (1 + (Math.random() * 0.5));
+                    if(tier < player.tier) newSalary *= 2; 
+                    
+                    let rolePromises = [getT('role11'), getT('roleRot'), getT('roleSub')];
+                    let projects = [getT('proj1'), getT('proj2'), getT('proj3'), getT('proj4')];
+                    
+                    let promisedRole = rolePromises[1];
+                    if(tier > player.tier) promisedRole = rolePromises[0];
+                    else if(tier < player.tier) promisedRole = rolePromises[2];
+                    else promisedRole = rolePromises[Math.floor(Math.random() * rolePromises.length)];
+                    
+                    gameState.transferOffers.push({
+                        club: club,
+                        tier: tier,
+                        salary: Math.floor(newSalary),
+                        bonus: Math.floor(player.value * 0.1),
+                        role: promisedRole,
+                        project: projects[Math.floor(Math.random() * projects.length)],
+                        goalBonus: Math.floor(newSalary * 0.05) + 100,
+                        assistBonus: Math.floor(newSalary * 0.02) + 50
+                    });
+                }
+            }
+
+            if(gameState.transferOffers.length > 0) {
+                showToast(getT('toastOffer'), getT('toastOfferMsg'));
+                document.getElementById('tab-transfers').innerHTML = `<i class="fas fa-handshake mr-2 text-yellow-400"></i> <span data-i18n="tabTransfers">${getT('tabTransfers')}</span> <span class="bg-red-500 text-white text-xs rounded-full px-2 ml-1">!</span>`;
+            }
+        }
+
+        function renderTransfers() {
+            document.getElementById('tab-transfers').innerHTML = `<i class="fas fa-handshake mr-1"></i> <span data-i18n="tabTransfers">${getT('tabTransfers')}</span>`;
+
+            const container = document.getElementById('transfer-offers-container');
+            container.innerHTML = '';
+
+            if(gameState.transferOffers.length === 0) {
+                container.innerHTML = `
+                <div class="text-center py-10 bg-black/30 rounded-xl border border-gray-800">
+                    <i class="fas fa-inbox text-4xl text-gray-600 mb-3"></i>
+                    <p class="text-gray-500 font-bold">${getT('transNoOffer')}</p>
+                    <p class="text-sm text-gray-600 mt-2">${getT('transNoOfferSub')}</p>
+                </div>`;
+                return;
+            }
+
+            gameState.transferOffers.forEach((offer, index) => {
+                const el = document.createElement('div');
+                el.className = 'fc-tile p-6 border border-gray-700/50 hover:border-[#00b8ff]';
+                
+                let lT = appSettings.language === 'en' ? "Tier" : "Tier";
+                let lC = appSettings.language === 'en' ? "Club" : "Kulübü";
+                let lR = appSettings.language === 'en' ? "Role in Team" : "Takımdaki Rolün";
+                let lS = appSettings.language === 'en' ? "Weekly Salary" : "Haftalık Maaş";
+                let lB = appSettings.language === 'en' ? "Signing Bonus" : "İmza Parası";
+                let lP = appSettings.language === 'en' ? "Goal & Assist Bonus" : "Gol & Asist Primi";
+                let lBtn = appSettings.language === 'en' ? "Sign Contract" : "Sözleşmeyi İmzala";
+                let lProj = appSettings.language === 'en' ? "Project Goal" : "Kulüp Hedefi";
+
+                el.innerHTML = `
+                    <div class="flex flex-col md:flex-row items-start justify-between gap-6 border-b border-gray-700/50 pb-4 mb-4">
+                        <div class="flex items-center gap-4">
+                            <i class="fas fa-shield-halved text-5xl text-gray-300 drop-shadow-lg"></i>
+                            <div>
+                                <h3 class="text-3xl font-black text-white mb-1 tracking-wider">${offer.club}</h3>
+                                <p class="text-[#00b8ff] text-xs font-bold uppercase tracking-widest"><i class="fas fa-bullseye mr-1"></i> ${lProj}: ${offer.project}</p>
+                            </div>
+                        </div>
+                        <div class="text-right w-full md:w-auto">
+                            <span class="bg-gray-800 text-gray-300 text-xs px-3 py-1 rounded font-bold uppercase tracking-widest inline-block mb-3">${lT} ${offer.tier} ${lC}</span>
+                            <button onclick="acceptTransfer(${index})" class="w-full md:w-auto bg-gradient-to-r from-[#00ff88] to-[#00b8ff] text-black px-8 py-3 rounded-lg font-bold shadow-[0_0_15px_rgba(0,255,136,0.3)] hover:scale-105 transition transform">
+                                ${lBtn}
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm bg-black/40 p-4 rounded-lg">
+                        <div class="border-l-2 border-[#00ff88] pl-3">
+                            <p class="text-gray-500 text-xs uppercase tracking-wider mb-1">${lR}</p>
+                            <p class="font-bold text-white text-base"><i class="fas fa-user-tag text-[#00ff88] mr-1"></i> ${offer.role}</p>
+                        </div>
+                        <div class="border-l-2 border-gray-600 pl-3">
+                            <p class="text-gray-500 text-xs uppercase tracking-wider mb-1">${lS}</p>
+                            <p class="font-bold text-[#00ff88] text-base">€${offer.salary.toLocaleString()}</p>
+                        </div>
+                        <div class="border-l-2 border-gray-600 pl-3">
+                            <p class="text-gray-500 text-xs uppercase tracking-wider mb-1">${lB}</p>
+                            <p class="font-bold text-[#00b8ff] text-base">€${offer.bonus.toLocaleString()}</p>
+                        </div>
+                        <div class="border-l-2 border-yellow-500 pl-3">
+                            <p class="text-gray-500 text-xs uppercase tracking-wider mb-1">${lP}</p>
+                            <p class="font-bold text-yellow-400 text-base">€${offer.goalBonus} / €${offer.assistBonus}</p>
+                        </div>
+                    </div>
+                `;
+                container.appendChild(el);
+            });
+        }
+
+        function acceptTransfer(index) {
+            const offer = gameState.transferOffers[index];
+            player.club = offer.club;
+            player.tier = offer.tier;
+            player.salary = offer.salary;
+            player.goalBonus = offer.goalBonus;
+            player.assistBonus = offer.assistBonus;
+            player.money += offer.bonus;
+            
+            player.matchesAtClub = 0;
+            player.squadRole = offer.role === getT('role11') ? "Starting XI" : "Substitute";
+            player.form = offer.role === getT('role11') ? 80 : 50; 
+            
+            gameState.transferOffers = []; 
+            
+            // TRANSFER BUG FIX: Generate immediate new match with new club data
+            generateNextMatch(); 
+            
+            showToast(getT('toastTransOK'), `${offer.club} ${getT('toastTransOKMsg')}`);
+            switchTab('hub');
+            autoSave();
+        }
+
+        // --- THE CANVAS ACTION ENGINE ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        let actionEngineReq;
+        let actionState = {
+            active: false,
+            type: 'open_play', 
+            isDrawing: false,
+            drawnPath: [],
+            pathIndex: 0,
+            keys: {},
+            mouseX: 0, mouseY: 0,
+            entities: [],
+            ball: null,
+            myPlayer: null,
+            goalZone: { x: 770, y: 200, w: 30, h: 100 }, 
+            state: 'playing'
+        };
+
+        function updateMousePos(e) {
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+            actionState.mouseX = (e.clientX - rect.left) * scaleX;
+            actionState.mouseY = (e.clientY - rect.top) * scaleY;
+        }
+
+        window.addEventListener('keydown', e => actionState.keys[e.code] = true);
+        window.addEventListener('keyup', e => actionState.keys[e.code] = false);
+        canvas.addEventListener('mousemove', e => {
+            updateMousePos(e);
+            if ((actionState.type === 'free_kick' || actionState.type === 'corner_kick') && actionState.isDrawing) {
+                actionState.drawnPath.push({x: actionState.mouseX, y: actionState.mouseY});
+            }
+        });
+        canvas.addEventListener('mousedown', e => {
+            if(!actionState.active || actionState.state !== 'playing') return;
+            updateMousePos(e);
+            if (actionState.type === 'open_play') {
+                shootBall();
+            } else if (actionState.type === 'free_kick' || actionState.type === 'corner_kick') {
+                let dist = Math.hypot(actionState.mouseX - actionState.ball.x, actionState.mouseY - actionState.ball.y);
+                if (dist < 40) {
+                    actionState.isDrawing = true;
+                    actionState.drawnPath = [{x: actionState.ball.x, y: actionState.ball.y}];
+                }
+            }
+        });
+        window.addEventListener('mouseup', e => {
+            if ((actionState.type === 'free_kick' || actionState.type === 'corner_kick') && actionState.isDrawing) {
+                actionState.isDrawing = false;
+                if(actionState.drawnPath.length > 10) {
+                    actionState.state = 'animating_freekick';
+                    actionState.pathIndex = 0;
+                } else {
+                    actionState.drawnPath = []; 
+                }
+            }
+        });
+
+        function triggerActionPhase() {
+            document.getElementById('match-simulation-overlay').classList.add('hidden');
+            document.getElementById('match-engine-container').style.display = 'flex';
+            
+            actionState.active = true;
+            actionState.state = 'playing';
+            actionState.drawnPath = [];
+            actionState.isDrawing = false;
+            
+            let rand = Math.random();
+            if (rand < 0.25) actionState.type = 'free_kick';
+            else if (rand < 0.50) actionState.type = 'corner_kick';
+            else actionState.type = 'open_play';
+
+            if (actionState.type === 'corner_kick') {
+                document.getElementById('action-title').innerText = getT('actTitleCK');
+                document.getElementById('action-subtitle').innerText = getT('actSubCK');
+                
+                actionState.myPlayer = { x: 750, y: 70, radius: 15, color: '#00ff88', speed: 0, hasBall: false };
+                actionState.ball = { x: 770, y: 60, radius: 8, color: 'white', vx: 0, vy: 0, speed: 0 };
+                actionState.entities = [
+                    { x: 760, y: 250, radius: 15, color: 'red', type: 'goalie', speed: 2.5 }, 
+                    { x: 680, y: 220, radius: 15, color: 'darkred', type: 'defender', speed: 2.0 },
+                    { x: 700, y: 240, radius: 15, color: 'darkred', type: 'defender', speed: 2.0 },
+                    { x: 720, y: 270, radius: 15, color: 'darkred', type: 'defender', speed: 2.0 },
+                    { x: 650, y: 250, radius: 15, color: '#00b8ff', type: 'teammate', speed: 3.0 },
+                    { x: 550, y: 150, radius: 12, color: '#facc15', type: 'referee', speed: 1.0 }
+                ];
+            } else if (actionState.type === 'free_kick') {
+                document.getElementById('action-title').innerText = getT('actTitleFK');
+                document.getElementById('action-subtitle').innerText = getT('actSubFK');
+                
+                actionState.myPlayer = { x: 220, y: 250, radius: 15, color: '#00ff88', speed: 0, hasBall: false };
+                actionState.ball = { x: 250, y: 250, radius: 8, color: 'white', vx: 0, vy: 0, speed: 0 };
+                actionState.entities = [
+                    { x: 770, y: 250, radius: 15, color: 'red', type: 'goalie', speed: 3.5 }, 
+                    { x: 500, y: 220, radius: 15, color: 'darkred', type: 'defender', speed: 0 },
+                    { x: 500, y: 240, radius: 15, color: 'darkred', type: 'defender', speed: 0 },
+                    { x: 500, y: 260, radius: 15, color: 'darkred', type: 'defender', speed: 0 },
+                    { x: 500, y: 280, radius: 15, color: 'darkred', type: 'defender', speed: 0 },
+                    { x: 400, y: 100, radius: 12, color: '#facc15', type: 'referee', speed: 1.0 }
+                ];
+            } else {
+                document.getElementById('action-title').innerText = getT('actTitleOP');
+                document.getElementById('action-subtitle').innerText = getT('actSubOP');
+                
+                let speed = 2 + (player.stats.pac / 30);
+                actionState.myPlayer = { x: 150, y: 250, radius: 15, color: '#00ff88', speed: speed, hasBall: true };
+                actionState.ball = { x: 165, y: 250, radius: 8, color: 'white', vx: 0, vy: 0, speed: 0 };
+                
+                actionState.entities = [
+                    { x: 770, y: 250, radius: 15, color: 'red', type: 'goalie', speed: 3.5 }, 
+                    { x: 450, y: 150, radius: 15, color: 'darkred', type: 'defender', speed: 2.8 },
+                    { x: 450, y: 350, radius: 15, color: 'darkred', type: 'defender', speed: 2.8 },
+                    { x: 600, y: 250, radius: 15, color: 'darkred', type: 'defender', speed: 2.6 },
+                    { x: 650, y: 150, radius: 15, color: '#00b8ff', type: 'teammate', speed: 2.0 },
+                    { x: 300, y: 400, radius: 12, color: '#facc15', type: 'referee', speed: 1.2 }
+                ];
+            }
+
+            document.getElementById('action-controls-helper').innerHTML = `
+                <p><b class="text-[#00ff88]">Keyboard (W,A,S,D):</b> ${appSettings.language==='en'?'Move':'Hareket'}</p>
+                <p><b class="text-[#00ff88]">Mouse:</b> ${appSettings.language==='en'?'Shoot/Pass/Draw':'Şut/Pas/Çiz'}</p>
+            `;
+
+            actionEngineReq = requestAnimationFrame(actionLoop);
+        }
+
+        function shootBall() {
+            if(actionState.myPlayer.hasBall) {
+                actionState.myPlayer.hasBall = false;
+                let dx = actionState.mouseX - actionState.ball.x;
+                let dy = actionState.mouseY - actionState.ball.y;
+                let angle = Math.atan2(dy, dx);
+                let power = 10 + (player.stats.sho / 10);
+                let inaccuracy = (100 - player.stats.sho) / 200; 
+                angle += (Math.random() * inaccuracy) - (inaccuracy/2);
+
+                actionState.ball.vx = Math.cos(angle) * power;
+                actionState.ball.vy = Math.sin(angle) * power;
+            }
+        }
+
+        function actionLoop() {
+            if(!actionState.active) return;
+            updateActionEngine();
+            drawActionEngine();
+            if(actionState.state === 'playing' || actionState.state === 'animating_freekick') {
+                actionEngineReq = requestAnimationFrame(actionLoop);
+            }
+        }
+
+        function updateActionEngine() {
+            const p = actionState.myPlayer;
+            const b = actionState.ball;
+
+            if (actionState.type === 'free_kick' || actionState.type === 'corner_kick') {
+                if (actionState.state === 'animating_freekick') {
+                    const path = actionState.drawnPath;
+                    let targetPoint = path[actionState.pathIndex];
+                    
+                    let dx = targetPoint.x - b.x;
+                    let dy = targetPoint.y - b.y;
+                    let dist = Math.hypot(dx, dy);
+                    let speed = 8 + (player.stats.sho / 10); 
+                    
+                    if (dist < speed) {
+                        b.x = targetPoint.x;
+                        b.y = targetPoint.y;
+                        actionState.pathIndex += 4; 
+                        if (actionState.pathIndex >= path.length) {
+                            checkPathEndResult();
+                            return;
+                        }
+                    } else {
+                        b.x += (dx / dist) * speed;
+                        b.y += (dy / dist) * speed;
+                    }
+
+                    let goalie = actionState.entities.find(e => e.type === 'goalie');
+                    if (goalie) {
+                        let gSpeed = 2.5 + (player.tier * 0.5); 
+                        if (goalie.y < b.y) goalie.y += gSpeed;
+                        if (goalie.y > b.y) goalie.y -= gSpeed;
+                    }
+
+                    if (actionState.type === 'corner_kick') {
+                        let teammate = actionState.entities.find(e => e.type === 'teammate');
+                        if (teammate) {
+                            let ex = b.x - teammate.x;
+                            let ey = b.y - teammate.y;
+                            let len = Math.sqrt(ex*ex + ey*ey);
+                            if (len > 0) {
+                                teammate.x += (ex/len) * teammate.speed * 1.5;
+                                teammate.y += (ey/len) * teammate.speed * 1.5;
+                            }
+                        }
+                    }
+
+                    actionState.entities.forEach(entity => {
+                        if (entity.type === 'referee') return;
+                        
+                        let distToBall = Math.hypot(entity.x - b.x, entity.y - b.y);
+                        if(distToBall < entity.radius + b.radius + 2) {
+                            if (actionState.type === 'corner_kick' && entity.type === 'teammate') {
+                                endActionPhase(true, getT('actCKGoal'), 'assist');
+                            } else {
+                                if(entity.type === 'goalie') endActionPhase(false, getT('actFKSave'), 'none');
+                                else endActionPhase(false, getT('actFKBlock'), 'none');
+                            }
+                        }
+                    });
+                }
+                return; 
+            }
+
+            if(p.hasBall || actionState.state === 'playing') {
+                let dx = 0, dy = 0;
+                if(actionState.keys['ArrowUp'] || actionState.keys['KeyW']) dy -= 1;
+                if(actionState.keys['ArrowDown'] || actionState.keys['KeyS']) dy += 1;
+                if(actionState.keys['ArrowLeft'] || actionState.keys['KeyA']) dx -= 1;
+                if(actionState.keys['ArrowRight'] || actionState.keys['KeyD']) dx += 1;
+                
+                if(dx !== 0 && dy !== 0) {
+                    let len = Math.sqrt(dx*dx + dy*dy);
+                    dx /= len; dy /= len;
+                }
+                
+                let dribbleModifier = p.hasBall ? (0.5 + (player.stats.dri / 300)) : 1;
+                p.x += dx * p.speed * dribbleModifier;
+                p.y += dy * p.speed * dribbleModifier;
+
+                p.x = Math.max(p.radius + 20, Math.min(canvas.width - p.radius - 20, p.x));
+                p.y = Math.max(p.radius + 50, Math.min(canvas.height - p.radius - 50, p.y));
+
+                if(p.hasBall) {
+                    b.x = p.x + 15;
+                    b.y = p.y;
+                }
+            }
+
+            if(!p.hasBall) {
+                b.x += b.vx;
+                b.y += b.vy;
+                b.vx *= 0.98;
+                b.vy *= 0.98;
+
+                if(b.y - b.radius < 50 || b.y + b.radius > canvas.height - 50) b.vy *= -1;
+                if(b.x - b.radius < 20) b.vx *= -1;
+                
+                if(b.x > canvas.width - 30) {
+                    if(b.y >= actionState.goalZone.y && b.y <= actionState.goalZone.y + actionState.goalZone.h) {
+                        endActionPhase(true, getT('actGoal'), 'goal');
+                    } else {
+                        endActionPhase(false, getT('actOut'), 'none');
+                    }
+                    return;
+                }
+            }
+
+            if (actionState.type === 'open_play') {
+                actionState.entities.forEach(entity => {
+                    if (entity.type === 'referee') {
+                        let ex = b.x - entity.x;
+                        let ey = b.y - entity.y;
+                        let len = Math.sqrt(ex*ex + ey*ey);
+                        if (len > 80) { 
+                            entity.x += (ex/len) * entity.speed;
+                            entity.y += (ey/len) * entity.speed;
+                        }
+                        return; 
+                    }
+
+                    if (entity.type === 'teammate') {
+                        let targetX = 680;
+                        let targetY = 250 + Math.sin(Date.now() / 1000) * 100;
+                        let ex = targetX - entity.x;
+                        let ey = targetY - entity.y;
+                        let len = Math.sqrt(ex*ex + ey*ey);
+                        if(len > 5) {
+                            entity.x += (ex/len) * entity.speed;
+                            entity.y += (ey/len) * entity.speed;
+                        }
+                        return; 
+                    }
+
+                    let targetX = b.x;
+                    let targetY = b.y;
+
+                    if(entity.type === 'goalie') {
+                        targetX = 770; 
+                        if(Math.abs(entity.y - b.y) > 5) targetY = b.y;
+                    } else {
+                        if(p.hasBall) {
+                            targetX = p.x;
+                            targetY = p.y;
+                        }
+                    }
+
+                    let ex = targetX - entity.x;
+                    let ey = targetY - entity.y;
+                    let len = Math.sqrt(ex*ex + ey*ey);
+                    
+                    if(len > 0) {
+                        entity.x += (ex/len) * entity.speed;
+                        entity.y += (ey/len) * entity.speed;
+                    }
+
+                    if(p.hasBall && entity.type !== 'teammate' && entity.type !== 'referee') {
+                        let distToPlayer = Math.hypot(entity.x - p.x, entity.y - p.y);
+                        if(distToPlayer < entity.radius + p.radius + 2) { 
+                            endActionPhase(false, getT('actTackle'), 'none');
+                            return;
+                        }
+                    }
+
+                    if(!p.hasBall && entity.type !== 'referee') {
+                        let distToBall = Math.hypot(entity.x - b.x, entity.y - b.y);
+                        let passAssist = (entity.type === 'teammate') ? 25 : 0;
+                        if(distToBall < entity.radius + b.radius + passAssist) {
+                            if(entity.type === 'goalie') {
+                                endActionPhase(false, getT('actSave'), 'none');
+                            } else if(entity.type === 'teammate') {
+                                endActionPhase(true, getT('actAssist'), 'assist');
+                            } else {
+                                endActionPhase(false, getT('actBlock'), 'none');
+                            }
+                            return;
+                        }
+                    }
+                });
+            }
+        }
+
+        function checkPathEndResult() {
+            if (actionState.type === 'corner_kick') {
+                endActionPhase(false, getT('actCKMiss'), 'none');
+                return;
+            }
+            let b = actionState.ball;
+            if(b.x >= actionState.goalZone.x - 10 && b.y >= actionState.goalZone.y && b.y <= actionState.goalZone.y + actionState.goalZone.h) {
+                endActionPhase(true, getT('actFKGoal'), 'goal');
+            } else {
+                endActionPhase(false, getT('actFKMiss'), 'none');
+            }
+        }
+
+        function drawCornerFlag(x, y, isTop) {
+            ctx.strokeStyle = 'white';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(x, isTop ? y - 12 : y + 12);
+            ctx.stroke();
+            
+            ctx.fillStyle = 'red';
+            ctx.beginPath();
+            ctx.moveTo(x, isTop ? y - 12 : y + 12);
+            ctx.lineTo(x > canvas.width/2 ? x - 10 : x + 10, isTop ? y - 6 : y + 6);
+            ctx.lineTo(x, isTop ? y : y + 12);
+            ctx.fill();
+        }
+
+        function drawActionEngine() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            if (appSettings.graphics !== 'low') {
+                ctx.fillStyle = '#111827'; 
+                ctx.fillRect(0, 0, canvas.width, 50); 
+                ctx.fillRect(0, canvas.height - 50, canvas.width, 50); 
+                
+                let time = Date.now();
+                stadiumFans.forEach(f => {
+                    if (appSettings.graphics === 'high' && Math.sin(time / 100 + f.blinkOff * 10) > 0.98) {
+                        ctx.fillStyle = 'white';
+                        ctx.fillRect(f.x - 1, f.y - 1, 5, 5); 
+                    } else {
+                        ctx.fillStyle = f.c;
+                        ctx.fillRect(f.x, f.y, 3, 3);
+                    }
+                });
+            }
+
+            ctx.fillStyle = '#27ae60';
+            ctx.fillRect(0, 50, canvas.width, canvas.height - 100);
+            ctx.fillStyle = '#2ecc71';
+            for(let i=0; i<canvas.width; i+=80) {
+                ctx.fillRect(i, 50, 40, canvas.height - 100);
+            }
+
+            if (appSettings.graphics !== 'low') {
+                for(let i=20; i<canvas.width-20; i+=80) {
+                    ctx.fillStyle = adColors[(i/80)%adColors.length];
+                    ctx.fillRect(i, 40, 80, 10); 
+                    ctx.fillRect(i, 450, 80, 10); 
+                }
+                ctx.fillStyle = 'rgba(255,255,255,0.8)';
+                ctx.font = 'bold 8px Arial';
+                ctx.textAlign = 'center';
+                for(let i=60; i<canvas.width-20; i+=160) {
+                    ctx.fillText('PRO STRIKER', i, 48);
+                    ctx.fillText(appSettings.language==='en'?'BE A LEGEND':'EFSANE OL', i+80, 48);
+                    ctx.fillText('FC 26', i, 458);
+                    ctx.fillText('GLOBAL SPONSOR', i+80, 458);
+                }
+            }
+
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
+            ctx.lineWidth = 2;
+            
+            ctx.strokeRect(20, 50, 750, 400); 
+            
+            ctx.beginPath();
+            ctx.moveTo(canvas.width/2, 50);
+            ctx.lineTo(canvas.width/2, 450);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(canvas.width/2, 250, 60, 0, Math.PI*2);
+            ctx.stroke();
+            
+            ctx.beginPath();
+            ctx.arc(canvas.width/2, 250, 4, 0, Math.PI*2);
+            ctx.fillStyle = 'white';
+            ctx.fill();
+
+            ctx.strokeRect(770 - 150, 250 - 100, 150, 200);
+            ctx.strokeRect(770 - 50, 250 - 50, 50, 100); 
+            
+            ctx.beginPath();
+            ctx.arc(770 - 110, 250, 3, 0, Math.PI*2); 
+            ctx.fill();
+            
+            ctx.beginPath();
+            ctx.arc(770 - 110, 250, 50, Math.PI/2 + 0.6, Math.PI*1.5 - 0.6, true); 
+            ctx.stroke();
+
+            drawCornerFlag(20, 50, true);
+            drawCornerFlag(770, 50, true);
+            drawCornerFlag(20, 450, false);
+            drawCornerFlag(770, 450, false);
+
+            ctx.fillStyle = 'rgba(220, 220, 220, 0.3)';
+            ctx.fillRect(actionState.goalZone.x, actionState.goalZone.y, actionState.goalZone.w, actionState.goalZone.h);
+            
+            ctx.beginPath();
+            for(let i=0; i<=actionState.goalZone.w; i+=10) {
+                ctx.moveTo(actionState.goalZone.x + i, actionState.goalZone.y);
+                ctx.lineTo(actionState.goalZone.x + i, actionState.goalZone.y + actionState.goalZone.h);
+            }
+            for(let i=0; i<=actionState.goalZone.h; i+=10) {
+                ctx.moveTo(actionState.goalZone.x, actionState.goalZone.y + i);
+                ctx.lineTo(actionState.goalZone.x + actionState.goalZone.w, actionState.goalZone.y + i);
+            }
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+
+            ctx.strokeStyle = 'white';
+            ctx.lineWidth = 4;
+            ctx.strokeRect(actionState.goalZone.x, actionState.goalZone.y, 2, actionState.goalZone.h); 
+            ctx.strokeRect(actionState.goalZone.x, actionState.goalZone.y, actionState.goalZone.w, 2); 
+            ctx.strokeRect(actionState.goalZone.x, actionState.goalZone.y + actionState.goalZone.h, actionState.goalZone.w, 2); 
+
+            actionState.entities.forEach(e => {
+                ctx.beginPath();
+                ctx.arc(e.x, e.y, e.radius, 0, Math.PI*2);
+                ctx.fillStyle = e.color;
+                ctx.fill();
+                ctx.strokeStyle = 'black';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                ctx.fillStyle = 'white';
+                ctx.font = 'bold 9px Arial';
+                ctx.textAlign = 'center';
+
+                if (e.type === 'teammate') {
+                    ctx.fillText(getT('txtPass'), e.x, e.y - 20);
+                } else if (e.type === 'referee') {
+                    ctx.fillStyle = 'black';
+                    ctx.fillText(getT('txtRef'), e.x, e.y - 18);
+                }
+            });
+
+            const p = actionState.myPlayer;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.radius, 0, Math.PI*2);
+            ctx.fillStyle = p.color;
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = 'white';
+            ctx.font = 'bold 10px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText(player.name, p.x, p.y - 20);
+
+            const b = actionState.ball;
+            ctx.beginPath();
+            ctx.arc(b.x, b.y, b.radius, 0, Math.PI*2);
+            ctx.fillStyle = b.color;
+            ctx.fill();
+            ctx.stroke();
+
+            if(p.hasBall && actionState.type === 'open_play') {
+                ctx.beginPath();
+                ctx.moveTo(b.x, b.y);
+                ctx.lineTo(actionState.mouseX, actionState.mouseY);
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+                ctx.setLineDash([5, 5]);
+                ctx.stroke();
+                ctx.setLineDash([]); 
+            }
+
+            if ((actionState.type === 'free_kick' || actionState.type === 'corner_kick') && actionState.drawnPath.length > 0) {
+                ctx.beginPath();
+                ctx.moveTo(actionState.drawnPath[0].x, actionState.drawnPath[0].y);
+                for(let i=1; i<actionState.drawnPath.length; i++) {
+                    ctx.lineTo(actionState.drawnPath[i].x, actionState.drawnPath[i].y);
+                }
+                ctx.strokeStyle = 'rgba(0, 255, 136, 0.8)';
+                ctx.lineWidth = 4;
+                ctx.setLineDash([10, 5]);
+                ctx.stroke();
+                ctx.setLineDash([]);
+                ctx.lineWidth = 2; 
+            }
+        }
+
+        function endActionPhase(success, msg, actionType) {
+            if(actionState.state === 'scored' || actionState.state === 'missed') return;
+            actionState.state = success ? 'scored' : 'missed';
+            actionState.active = false;
+            cancelAnimationFrame(actionEngineReq);
+
+            ctx.fillStyle = 'rgba(0,0,0,0.7)';
+            ctx.fillRect(0,0,canvas.width, canvas.height);
+            ctx.fillStyle = success ? (actionType === 'assist' ? '#00b8ff' : '#00ff88') : 'red';
+            ctx.font = 'bold 40px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText(msg, canvas.width/2, canvas.height/2);
+
+            setTimeout(() => {
+                document.getElementById('match-engine-container').style.display = 'none';
+                document.getElementById('match-simulation-overlay').classList.remove('hidden');
+                
+                if(success) {
+                    if (actionType === 'assist') {
+                        currentMatch.playerAssists++;
+                        if(currentMatch.isPlayerHome) currentMatch.scoreHome++;
+                        else currentMatch.scoreAway++;
+                    } else {
+                        currentMatch.playerGoals++;
+                        if(currentMatch.isPlayerHome) currentMatch.scoreHome++;
+                        else currentMatch.scoreAway++;
+                    }
+                    document.getElementById('sim-score-home').innerText = currentMatch.scoreHome;
+                    document.getElementById('sim-score-away').innerText = currentMatch.scoreAway;
+                }
+
+                currentMatch.interval = setInterval(matchTick, 300);
+            }, 2000);
+        }
+
+    </script>
+</body>
+</html>
